@@ -1,7 +1,6 @@
 :root {
   --bg: #0b1120;
   --panel: #111a2e;
-  --card: #1e293b;
   --text: #e2e8f0;
   --muted: #94a3b8;
   --accent: #38bdf8;
@@ -31,12 +30,10 @@ header {
 header h1 { color: var(--accent); font-size: 1.3rem; }
 header p { color: var(--muted); font-size: .85rem; margin-top: .2rem; }
 
-/* LAYOUT */
 .layout {
   display: grid;
   grid-template-columns: 300px 1fr 320px;
   height: calc(100vh - 68px);
-  gap: 0;
 }
 
 @media (max-width: 1100px) {
@@ -49,7 +46,6 @@ header p { color: var(--muted); font-size: .85rem; margin-top: .2rem; }
   html, body { overflow: auto; }
 }
 
-/* PANELES */
 .panel {
   background: var(--panel);
   padding: 1rem;
@@ -100,6 +96,16 @@ header p { color: var(--muted); font-size: .85rem; margin-top: .2rem; }
   box-shadow: 0 0 0 2px rgba(56,189,248,.25);
 }
 
+.hint-small {
+  font-size: .72rem;
+  color: var(--muted);
+  background: rgba(56,189,248,.08);
+  padding: .4rem .5rem;
+  border-radius: 6px;
+  margin: .3rem 0 .6rem;
+  line-height: 1.4;
+}
+
 button {
   width: 100%;
   margin-top: 1rem;
@@ -137,28 +143,48 @@ button:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(56,189,2
   color: var(--muted);
   backdrop-filter: blur(6px);
   pointer-events: none;
+  white-space: nowrap;
 }
+
+.overlay-info b { color: var(--accent); }
 
 .dimension-tags {
   position: absolute;
   top: 1rem;
   left: 1rem;
   display: flex;
-  gap: .5rem;
+  gap: .4rem;
   pointer-events: none;
+  flex-wrap: wrap;
 }
 
 .tag {
-  padding: .3rem .7rem;
+  padding: .3rem .6rem;
   border-radius: 6px;
-  font-size: .78rem;
-  font-weight: 600;
+  font-size: .72rem;
+  font-weight: 700;
   backdrop-filter: blur(6px);
 }
 
-.tag-l { background: rgba(56, 189, 248, .85); color: #0b1120; }
-.tag-w { background: rgba(34, 197, 94, .85); color: #0b1120; }
-.tag-h { background: rgba(245, 158, 11, .85); color: #0b1120; }
+.tag-l  { background: rgba(56, 189, 248, .9);  color: #0b1120; }
+.tag-wa { background: rgba(34, 197, 94, .9);   color: #0b1120; }
+.tag-wb { background: rgba(168, 85, 247, .9);  color: #fff; }
+.tag-h  { background: rgba(245, 158, 11, .9);  color: #0b1120; }
+
+.shape-badge {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  background: rgba(15, 23, 42, .85);
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  padding: .35rem .8rem;
+  border-radius: 20px;
+  font-size: .75rem;
+  font-weight: 700;
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+}
 
 /* RESULTADOS */
 .results .hint { color: var(--muted); font-style: italic; font-size: .85rem; }
