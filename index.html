@@ -3,48 +3,52 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Calculadora de Cuartos Refrigerados</title>
+  <title>🧊 Calculadora 3D - Cuartos Refrigerados</title>
   <link rel="stylesheet" href="styles.css" />
+  <!-- Three.js desde CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 </head>
 <body>
   <header>
-    <h1>🧊 Calculadora de Cuartos Refrigerados</h1>
-    <p>Cálculo de carga térmica y dimensionamiento básico</p>
+    <h1>🧊 Calculadora 3D de Cuartos Refrigerados</h1>
+    <p>Dimensionamiento térmico con visualización interactiva en tiempo real</p>
   </header>
 
-  <main class="grid">
-    <!-- FORMULARIO -->
-    <section class="card">
-      <h2>Datos del cuarto</h2>
-
+  <main class="layout">
+    <!-- PANEL IZQUIERDO: FORMULARIO -->
+    <aside class="panel">
+      <h2>📐 Dimensiones del cuarto</h2>
       <div class="row">
         <label>Largo (m)</label>
-        <input type="number" id="largo" value="5" step="0.1" min="0.5" />
+        <input type="number" id="largo" value="5" step="0.1" min="0.5" max="30" />
       </div>
       <div class="row">
         <label>Ancho (m)</label>
-        <input type="number" id="ancho" value="4" step="0.1" min="0.5" />
+        <input type="number" id="ancho" value="4" step="0.1" min="0.5" max="30" />
       </div>
       <div class="row">
         <label>Alto (m)</label>
-        <input type="number" id="alto" value="2.5" step="0.1" min="0.5" />
+        <input type="number" id="alto" value="2.5" step="0.1" min="0.5" max="10" />
       </div>
 
+      <h2>🌡️ Condiciones térmicas</h2>
       <div class="row">
         <label>Temperatura interior (°C)</label>
         <input type="number" id="tint" value="2" step="0.5" />
       </div>
       <div class="row">
-        <label>Temperatura ambiente exterior (°C)</label>
+        <label>Temperatura exterior (°C)</label>
         <input type="number" id="text" value="30" step="0.5" />
       </div>
       <div class="row">
-        <label>Humedad relativa exterior (%)</label>
+        <label>Humedad relativa (%)</label>
         <input type="number" id="hr" value="60" step="1" min="0" max="100" />
       </div>
 
+      <h2>🧱 Aislamiento</h2>
       <div class="row">
-        <label>Tipo de aislamiento</label>
+        <label>Material</label>
         <select id="aislamiento">
           <option value="0.022">Poliuretano inyectado (λ=0,022)</option>
           <option value="0.025" selected>Poliuretano panel (λ=0,025)</option>
@@ -53,55 +57,68 @@
         </select>
       </div>
       <div class="row">
-        <label>Espesor aislamiento (mm)</label>
+        <label>Espesor (mm)</label>
         <input type="number" id="espesor" value="100" step="10" min="20" />
       </div>
 
+      <h2>📦 Producto y uso</h2>
       <div class="row">
-        <label>Producto a almacenar</label>
+        <label>Producto</label>
         <select id="producto">
-          <option value="1.80">Frutas y verduras (cp≈3,6)</option>
-          <option value="2.10">Carne fresca (cp≈3,5)</option>
+          <option value="1.80">Frutas y verduras</option>
+          <option value="2.10">Carne fresca</option>
           <option value="1.90">Pescado fresco</option>
           <option value="1.60">Lácteos</option>
-          <option value="1.55">Congelados (-18°C)</option>
-          <option value="0.00">Vacío / solo ambiente</option>
+          <option value="1.55">Congelados</option>
+          <option value="0.00">Vacío</option>
         </select>
       </div>
       <div class="row">
-        <label>Masa de producto (kg/día)</label>
+        <label>Masa (kg/día)</label>
         <input type="number" id="masa" value="200" step="10" min="0" />
       </div>
-
       <div class="row">
-        <label>Personas dentro (nº)</label>
+        <label>Personas</label>
         <input type="number" id="personas" value="2" min="0" />
       </div>
       <div class="row">
-        <label>Horas de luz interior (h/día)</label>
+        <label>Luces (h/día)</label>
         <input type="number" id="luces" value="4" min="0" max="24" />
       </div>
       <div class="row">
-        <label>Potencia iluminación (W)</label>
+        <label>Potencia luz (W)</label>
         <input type="number" id="potluz" value="100" min="0" />
       </div>
       <div class="row">
-        <label>Potencia motores/ventiladores (W)</label>
+        <label>Motores (W)</label>
         <input type="number" id="motores" value="300" min="0" />
       </div>
       <div class="row">
-        <label>Factor de seguridad (%)</label>
+        <label>Seguridad (%)</label>
         <input type="number" id="seguridad" value="15" min="0" max="50" />
       </div>
 
-      <button onclick="calcular()">Calcular dimensionamiento</button>
+      <button id="btnCalcular">🔄 Recalcular</button>
+    </aside>
+
+    <!-- CENTRO: VISOR 3D -->
+    <section class="viewport">
+      <div id="canvas3d"></div>
+      <div class="overlay-info" id="overlayInfo">
+        <span>🖱️ Arrastra para rotar · Rueda para zoom</span>
+      </div>
+      <div class="dimension-tags" id="dimensionTags">
+        <span class="tag tag-l" id="tagL">L: 5.0 m</span>
+        <span class="tag tag-w" id="tagW">A: 4.0 m</span>
+        <span class="tag tag-h" id="tagH">H: 2.5 m</span>
+      </div>
     </section>
 
-    <!-- RESULTADOS -->
-    <section class="card" id="resultados">
-      <h2>Resultados</h2>
-      <p class="hint">Introduce los datos y pulsa "Calcular".</p>
-    </section>
+    <!-- DERECHO: RESULTADOS -->
+    <aside class="panel results" id="resultados">
+      <h2>📊 Resultados</h2>
+      <p class="hint">Ingresa los datos para calcular.</p>
+    </aside>
   </main>
 
   <script src="app.js"></script>
