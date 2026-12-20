@@ -1,44 +1,31 @@
-# 🧊 Calculadora de Cuartos Refrigerados
+# 🧊 Calculadora 3D de Cuartos Refrigerados
 
-Aplicación web para el **cálculo de carga térmica y dimensionamiento básico** de cuartos fríos.
+App web interactiva con **visualización 3D en tiempo real** usando Three.js.
+Calcula carga térmica, espesor de aislamiento y dimensionamiento básico.
 
-## ✨ Funcionalidades
+## ✨ Características
 
-- Cálculo de transmisión por paredes (λ según material)
-- Infiltración de aire (carga sensible + latente)
-- Carga por producto (cp)
-- Cargas internas: personas, iluminación, motores
+- **Cuadro 3D dinámico** que se redimensiona al cambiar medidas
+- Rotación orbital con mouse (drag) y zoom (rueda)
+- Auto-rotación (tecla **R** para activar/desactivar)
+- Etiquetas de dimensiones en vivo (L, A, H)
+- Cálculo instantáneo al cambiar cualquier parámetro
 - Resultados en **W, kW, BTU/h, TR, kcal/h**
-- Caudal recomendado de evaporador
-- Espesor de aislamiento sugerido
+- Puerta y evaporador representados en el modelo
+- Partículas de "frío" para efecto visual
 
 ## 🚀 Uso
 
 1. Clona el repo o descarga los archivos.
-2. Abre `index.html` en el navegador.
-3. Introduce los datos y pulsa **Calcular**.
+2. Abre `index.html` en un navegador moderno.
+3. Cambia las medidas y observa el cuadro 3D en vivo.
 
 ### Publicar en GitHub Pages
 
-1. Sube el repo a GitHub.
-2. `Settings → Pages → Branch: main / root`.
-3. Accede a `https://tuusuario.github.io/cuartos-refrigerados/`.
-
-## 📐 Fórmulas usadas
-
-| Concepto | Fórmula |
-|----------|---------|
-| Transmisión paredes | `Q = U · A · ΔT` con `U = λ/e` |
-| Infiltración sensible | `Q = ṁ · cp · ΔT` |
-| Infiltración latente | `Q = ṁ · Δw · h_lv` |
-| Carga producto | `Q = m · cp · ΔT / t` |
-| Caudal evaporador | `Q = ṁ · cp · ΔT_evap` |
-
-## ⚠️ Aviso
-
-Cálculo **orientativo**. No sustituye un proyecto de ingeniería. 
-Verifica con software especializado (CoolPack, Bitzer, Danfoss) y normativa vigente.
-
-## 📄 Licencia
-
-MIT
+```bash
+git init
+git add .
+git commit -m "Calculadora 3D cuartos refrigerados"
+git branch -M main
+git remote add origin https://github.com/tuusuario/cuartos-refrigerados-3d.git
+git push -u origin main
