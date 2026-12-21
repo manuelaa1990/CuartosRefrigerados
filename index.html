@@ -3,16 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>🧊 Calculadora 3D - Cuartos Refrigerados (L-shape)</title>
+  <title>🧊 Calculadora 3D - Cuartos Refrigerados (con difusor)</title>
   <link rel="stylesheet" href="styles.css" />
-  <!-- Three.js r128 + OrbitControls (misma versión exacta) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 </head>
 <body>
   <header>
     <h1>🧊 Calculadora 3D de Cuartos Refrigerados</h1>
-    <p>Geometría en L · ancho asimétrico · cálculo en tiempo real</p>
+    <p>Geometría en L · ancho asimétrico · difusor dimensionado</p>
   </header>
 
   <main class="layout">
@@ -109,6 +108,29 @@
         <input type="number" id="seguridad" value="15" min="0" max="50" />
       </div>
 
+      <h2>🌀 Difusor / Evaporador</h2>
+      <div class="row">
+        <label>Tipo de difusor</label>
+        <select id="tipoDifusor">
+          <option value="rejilla" selected>Rejilla cuadrada (4 vías)</option>
+          <option value="tobera">Tobera rotacional</option>
+          <option value="panel">Panel perforado</option>
+          <option value="lineal">Rejilla lineal</option>
+        </select>
+      </div>
+      <div class="row">
+        <label>Velocidad descarga (m/s)</label>
+        <input type="number" id="velDifusor" value="2.5" step="0.1" min="1" max="6" />
+      </div>
+      <div class="row">
+        <label>ΔT del aire (K)</label>
+        <input type="number" id="deltaTaire" value="6" step="0.5" min="3" max="12" />
+      </div>
+      <div class="row">
+        <label>Nº difusores (0=auto)</label>
+        <input type="number" id="numDifusores" value="0" step="1" min="0" max="20" />
+      </div>
+
       <button id="btnCalcular">🔄 Recalcular</button>
     </aside>
 
@@ -125,6 +147,7 @@
         <span class="tag tag-h" id="tagH">H: 2.5 m</span>
       </div>
       <div class="shape-badge" id="shapeBadge">Rectangular</div>
+      <div class="difusor-badge" id="difusorBadge">🌀 Difusor: —</div>
     </section>
 
     <!-- RESULTADOS -->
