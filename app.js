@@ -21,7 +21,6 @@ function dist2D(a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1]); }
 
 // ============================================
 //  POLÍGONO LIBRE DE 4 VÉRTICES (X, Z)
-//  Orden: V1(inf-izq), V2(inf-der), V3(sup-der), V4(sup-izq)
 // ============================================
 function getVerticesActuales() {
   return [
@@ -40,7 +39,6 @@ function setVerticesInputs(verts) {
   });
 }
 
-// Calcula área (shoelace), perímetro, centroide, bounding box
 function geometriaPoligono(verts) {
   let area = 0, perimetro = 0;
   const n = verts.length;
@@ -62,14 +60,12 @@ function geometriaPoligono(verts) {
     cz = verts.reduce((s, v) => s + v[1], 0) / n;
   }
 
-  // bounding box
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   verts.forEach(([x, z]) => {
     minX = Math.min(minX, x); maxX = Math.max(maxX, x);
     minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
   });
 
-  // Detectar si es rectangular (4 vértices alineados)
   const [v1, v2, v3, v4] = verts;
   const esRect = (
     Math.abs(v1[0] - v4[0]) < 1e-3 && Math.abs(v2[0] - v3[0]) < 1e-3 &&
@@ -113,9 +109,6 @@ const estado = {
     { x: 0, z: 0 },
   ],
   zoomMinimap: 1.0,
-  // En el minimapa mostramos las coordenadas relativas al centroide del polígono
-  // para que las paredes no "salten" al editar un vértice.
-  offsetVista: null,
 };
 
 // ============================================
@@ -137,8 +130,8 @@ function init3D() {
   renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setSize(w, h);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // ❌ Sin sombras
+  renderer.shadowMap.enabled = false;
   container.appendChild(renderer.domElement);
 
   controls = new THREE.OrbitControls(camera, renderer.domElement);
@@ -150,33 +143,20 @@ function init3D() {
   controls.autoRotate = autoRotate;
   controls.autoRotateSpeed = 1.0;
 
-  scene.add(new THREE.AmbientLight(0xffffff, 0.55));
-  const dir = new THREE.DirectionalLight(0xffffff, 0.95);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+
+  const dir = new THREE.DirectionalLight(0xffffff, 0.8);
   dir.position.set(12, 18, 10);
-  dir.castShadow = true;
-  dir.shadow.mapSize.width = 1024;
-  dir.shadow.mapSize.height = 1024;
-  dir.shadow.camera.left = -30; dir.shadow.camera.right = 30;
-  dir.shadow.camera.top = 30; dir.shadow.camera.bottom = -30;
   scene.add(dir);
-  const rim = new THREE.DirectionalLight(0x38bdf8, 0.5);
+
+  const rim = new THREE.DirectionalLight(0x38bdf8, 0.4);
   rim.position.set(-10, 6, -10);
   scene.add(rim);
 
+  // Solo grilla, sin plano de suelo con sombra/transparencia
   const grid = new THREE.GridHelper(60, 60, 0x334155, 0x1e293b);
   grid.position.y = -0.01;
   scene.add(grid);
-
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(60, 60),
-    new THREE.MeshStandardMaterial({
-      color: 0x0f172a, roughness: 0.9, metalness: 0.1,
-      transparent: true, opacity: 0.6,
-    })
-  );
-  ground.rotation.x = -Math.PI / 2;
-  ground.receiveShadow = true;
-  scene.add(ground);
 
   window.addEventListener("resize", onResize);
   window.addEventListener("keydown", (e) => {
@@ -220,7 +200,7 @@ function leerEstadoDesdeInputs() {
 }
 
 // ============================================
-//  RECONSTRUIR TODO (3D + resultados + minimapa)
+//  RECONSTRUIR TODO
 // ============================================
 function reconstruirTodo() {
   const verts = getVerticesActuales();
@@ -242,7 +222,7 @@ function actualizarTags(verts, H) {
 }
 
 // ============================================
-//  CONSTRUIR CUARTO 3D A PARTIR DE VÉRTICES
+//  CONSTRUIR CUARTO 3D (sin sombreado)
 // ============================================
 function construirCuarto(verts, H) {
   if (cuartoGroup) {
@@ -258,7 +238,6 @@ function construirCuarto(verts, H) {
 
   cuartoGroup = new THREE.Group();
   const g = geometriaPoligono(verts);
-  // Centrar el polígono en su centroide para que la escena quede equilibrada
   const [cx, cz] = g.centroide;
   const vertsCentrados = verts.map(([x, z]) => [x - cx, z - cz]);
 
@@ -269,45 +248,37 @@ function construirCuarto(verts, H) {
   });
   shape.closePath();
 
-  // PISO
+  // PISO (opaco oscuro, sin sombras)
   const piso = new THREE.Mesh(
     new THREE.ShapeGeometry(shape),
-    new THREE.MeshStandardMaterial({
-      color: 0x1e293b, roughness: 0.85, metalness: 0.25, side: THREE.DoubleSide,
+    new THREE.MeshBasicMaterial({
+      color: 0x1e293b,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.85,
     })
   );
   piso.rotation.x = -Math.PI / 2;
   piso.position.y = 0.01;
-  piso.receiveShadow = true;
   cuartoGroup.add(piso);
 
-  // TECHO
+  // TECHO (muy sutil, sin sombreado)
   const techo = new THREE.Mesh(
     new THREE.ShapeGeometry(shape),
-    new THREE.MeshStandardMaterial({
-      color: 0x0ea5e9, roughness: 0.4, metalness: 0.4,
-      transparent: true, opacity: 0.28, side: THREE.DoubleSide,
+    new THREE.MeshBasicMaterial({
+      color: 0x0ea5e9,
+      transparent: true,
+      opacity: 0.10,
+      side: THREE.DoubleSide,
+      depthWrite: false,
     })
   );
   techo.rotation.x = -Math.PI / 2;
   techo.position.y = H;
   cuartoGroup.add(techo);
 
-  // PAREDES (extrusión)
-  const extrudeGeo = new THREE.ExtrudeGeometry(shape, { depth: H, bevelEnabled: false });
-  const paredes = new THREE.Mesh(
-    extrudeGeo,
-    new THREE.MeshPhysicalMaterial({
-      color: 0x38bdf8, roughness: 0.15, metalness: 0.2,
-      transmission: 0.55, transparent: true, opacity: 0.25,
-      thickness: 0.5, side: THREE.DoubleSide, clearcoat: 1,
-    })
-  );
-  paredes.rotation.x = -Math.PI / 2;
-  paredes.castShadow = true;
-  paredes.receiveShadow = true;
-  cuartoGroup.add(paredes);
-
+  // ❌ Se eliminó la extrusión translúcida de paredes con transmisión y sombras
+  // Solo dejamos las aristas del polígono + columnas verticales
   agregarAristasLimpias(vertsCentrados, H);
   agregarPuertas(vertsCentrados, verts, H);
   agregarDifusores(vertsCentrados, verts, H);
@@ -324,8 +295,6 @@ function construirCuarto(verts, H) {
   controls.update();
   controls.maxDistance = size * 6;
   controls.minDistance = size * 0.8;
-
-  return { vertsCentrados, cx, cz };
 }
 
 function agregarAristasLimpias(vertsCentrados, H) {
@@ -334,8 +303,11 @@ function agregarAristasLimpias(vertsCentrados, H) {
   for (let i = 0; i < n; i++) {
     const [x1, z1] = vertsCentrados[i];
     const [x2, z2] = vertsCentrados[(i + 1) % n];
+    // Base inferior
     points.push(new THREE.Vector3(x1, 0.02, z1), new THREE.Vector3(x2, 0.02, z2));
+    // Base superior
     points.push(new THREE.Vector3(x1, H, z1), new THREE.Vector3(x2, H, z2));
+    // Verticales
     points.push(new THREE.Vector3(x1, 0.02, z1), new THREE.Vector3(x1, H, z1));
   }
   const geoLine = new THREE.BufferGeometry().setFromPoints(points);
@@ -343,18 +315,12 @@ function agregarAristasLimpias(vertsCentrados, H) {
 }
 
 function agregarPuertas(vertsCentrados, vertsOriginales, H) {
-  // Pared izquierda: vértice V1 → V4 (arista 0: de V1 a V4)
-  // Pared derecha:   vértice V2 → V3 (arista 1: de V2 a V3)
-  const puertaMat = new THREE.MeshStandardMaterial({
-    color: 0xf59e0b, roughness: 0.3, metalness: 0.7,
-    emissive: 0x451a03, emissiveIntensity: 0.35,
-  });
+  const puertaMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
   const pH = Math.min(H * 0.78, 2.0);
 
   function paredVertical(idxA, idxB, zInput) {
     const a = vertsCentrados[idxA];
     const b = vertsCentrados[idxB];
-    // Punto medio de la arista
     const mx = (a[0] + b[0]) / 2;
     const mz = (a[1] + b[1]) / 2;
     const dx = b[0] - a[0];
@@ -362,7 +328,6 @@ function agregarPuertas(vertsCentrados, vertsOriginales, H) {
     const len = Math.hypot(dx, dz);
     const ux = dx / len, uz = dz / len;
 
-    // Desplazamiento a lo largo de la pared según zInput (en coords originales)
     const zClamped = clamp(zInput, -len / 2 + 0.4, len / 2 - 0.4);
     const px = mx + ux * zClamped;
     const pz = mz + uz * zClamped;
@@ -371,13 +336,10 @@ function agregarPuertas(vertsCentrados, vertsOriginales, H) {
     const puerta = new THREE.Mesh(new THREE.BoxGeometry(puertaW, pH, 0.08), puertaMat);
     puerta.position.set(px, pH / 2, pz);
     puerta.rotation.y = Math.atan2(dz, dx);
-    puerta.castShadow = true;
     cuartoGroup.add(puerta);
   }
 
-  // Arista izquierda: V4 → V1 (índices 3 → 0)
   paredVertical(3, 0, estado.puertaIzq.z);
-  // Arista derecha: V2 → V3 (índices 1 → 2)
   paredVertical(1, 2, estado.puertaDer.z);
 }
 
@@ -391,7 +353,6 @@ function agregarDifusores(vertsCentrados, vertsOriginales, H) {
 
   for (let i = 0; i < numActivos; i++) {
     const pos = estado.difusores[i];
-    // Coordenadas del difusor son globales; las convertimos a centradas
     const xc = pos.x - cx;
     const zc = pos.z - cz;
     if (!puntoDentroPoligono(pos.x, pos.z, vertsOriginales)) continue;
@@ -406,17 +367,14 @@ function agregarDifusorBajoPerfil(x, z, H) {
   grupo.position.set(x, H - 0.09, z);
   const cuerpo = new THREE.Mesh(
     new THREE.BoxGeometry(1.2, 0.16, 0.45),
-    new THREE.MeshStandardMaterial({
-      color: 0x1e40af, roughness: 0.35, metalness: 0.65,
-      emissive: 0x1e3a8a, emissiveIntensity: 0.2,
-    })
+    new THREE.MeshBasicMaterial({ color: 0x1e40af })
   );
-  cuerpo.castShadow = true;
   grupo.add(cuerpo);
+
   for (let i = 0; i < 4; i++) {
     const lama = new THREE.Mesh(
       new THREE.BoxGeometry(0.02, 0.02, 0.4),
-      new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.3, metalness: 0.85 })
+      new THREE.MeshBasicMaterial({ color: 0x94a3b8 })
     );
     lama.position.set(0.61, -0.05 + i * 0.035, 0);
     grupo.add(lama);
@@ -438,18 +396,15 @@ function agregarDifusorBiflujo(x, z, H) {
   grupo.position.set(x, H - 0.1, z);
   const cuerpo = new THREE.Mesh(
     new THREE.BoxGeometry(0.9, 0.2, 0.55),
-    new THREE.MeshStandardMaterial({
-      color: 0x7c3aed, roughness: 0.35, metalness: 0.65,
-      emissive: 0x3b0764, emissiveIntensity: 0.25,
-    })
+    new THREE.MeshBasicMaterial({ color: 0x7c3aed })
   );
-  cuerpo.castShadow = true;
   grupo.add(cuerpo);
+
   for (let side = -1; side <= 1; side += 2) {
     for (let i = 0; i < 3; i++) {
       const lama = new THREE.Mesh(
         new THREE.BoxGeometry(0.02, 0.025, 0.48),
-        new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.3, metalness: 0.85 })
+        new THREE.MeshBasicMaterial({ color: 0x94a3b8 })
       );
       lama.position.set(side * 0.46, -0.06 + i * 0.04, 0);
       grupo.add(lama);
@@ -472,12 +427,8 @@ function agregarDifusorTobera(x, z, H) {
   grupo.position.set(x, H - 0.18, z);
   const cuerpo = new THREE.Mesh(
     new THREE.CylinderGeometry(0.2, 0.28, 0.3, 16),
-    new THREE.MeshStandardMaterial({
-      color: 0x0ea5e9, roughness: 0.35, metalness: 0.7,
-      emissive: 0x075985, emissiveIntensity: 0.25,
-    })
+    new THREE.MeshBasicMaterial({ color: 0x0ea5e9 })
   );
-  cuerpo.castShadow = true;
   grupo.add(cuerpo);
   const cono = new THREE.Mesh(
     new THREE.ConeGeometry(0.15, 0.4, 12, 1, true),
@@ -492,36 +443,36 @@ function agregarDifusorTobera(x, z, H) {
 function agregarEvaporadorPiso(vertsCentrados, H) {
   const grupoEvap = new THREE.Group();
   const evapW = 1.6, evapD = 0.7, evapH = 0.45;
+
   const cuerpo = new THREE.Mesh(
     new THREE.BoxGeometry(evapW, evapH, evapD),
-    new THREE.MeshStandardMaterial({
-      color: 0x1e40af, roughness: 0.35, metalness: 0.6,
-      emissive: 0x1e3a8a, emissiveIntensity: 0.2,
-    })
+    new THREE.MeshBasicMaterial({ color: 0x1e40af })
   );
   cuerpo.position.set(0, evapH / 2, 0);
-  cuerpo.castShadow = true;
   grupoEvap.add(cuerpo);
+
   const marco = new THREE.Mesh(
     new THREE.BoxGeometry(evapW + 0.08, 0.05, evapD + 0.08),
-    new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.4, metalness: 0.7 })
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
   );
   marco.position.set(0, evapH + 0.025, 0);
   grupoEvap.add(marco);
+
   const radio = Math.min(evapD * 0.35, evapW * 0.18);
   const offsetX = evapW * 0.25;
   [-offsetX, offsetX].forEach((dx) => {
     const anillo = new THREE.Mesh(
       new THREE.TorusGeometry(radio, 0.025, 8, 24),
-      new THREE.MeshStandardMaterial({ color: 0x0ea5e9, emissive: 0x0284c7, emissiveIntensity: 0.6, roughness: 0.4, metalness: 0.6 })
+      new THREE.MeshBasicMaterial({ color: 0x0ea5e9 })
     );
     anillo.rotation.x = Math.PI / 2;
     anillo.position.set(dx, evapH + 0.06, 0);
     grupoEvap.add(anillo);
+
     for (let i = 0; i < 4; i++) {
       const aspa = new THREE.Mesh(
         new THREE.BoxGeometry(radio * 1.6, 0.01, 0.06),
-        new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.3, metalness: 0.8 })
+        new THREE.MeshBasicMaterial({ color: 0x94a3b8 })
       );
       aspa.position.set(dx, evapH + 0.07, 0);
       aspa.rotation.y = (Math.PI / 4) * i;
@@ -726,7 +677,7 @@ function calcular(verts, H) {
 }
 
 // ============================================
-//  MINI-MAPA INTERACTIVO CON PAREDES INDEPENDIENTES
+//  MINI-MAPA INTERACTIVO
 // ============================================
 let arrastre = null;
 
@@ -766,7 +717,6 @@ function dibujarMinimapa() {
   ctx.fillStyle = "#0b1120";
   ctx.fillRect(0, 0, W, Hc);
 
-  // Cuadrícula suave
   ctx.strokeStyle = "rgba(51,65,85,0.4)";
   ctx.lineWidth = 1;
   for (let i = 0; i <= 10; i++) {
@@ -776,7 +726,6 @@ function dibujarMinimapa() {
     ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, Hc); ctx.stroke();
   }
 
-  // Polígono
   ctx.beginPath();
   verts.forEach(([x, z], i) => {
     const [cx, cy] = mundoACanvas(x, z, tr);
@@ -790,7 +739,6 @@ function dibujarMinimapa() {
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Puertas (sobre aristas V1→V4 y V2→V3)
   function drawPuerta(pA, pB, zParam) {
     const dx = pB[0] - pA[0], dz = pB[1] - pA[1];
     const len = Math.hypot(dx, dz);
@@ -807,12 +755,9 @@ function dibujarMinimapa() {
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText("P", cx, cy);
   }
-  // Izquierda = arista V4 → V1 (verts[3] → verts[0])
   drawPuerta(verts[3], verts[0], estado.puertaIzq.z);
-  // Derecha = arista V2 → V3 (verts[1] → verts[2])
   drawPuerta(verts[1], verts[2], estado.puertaDer.z);
 
-  // Difusores
   const numActivos = clamp(parseInt(document.getElementById("numDifusores").value) || 1, 1, 4);
   for (let i = 0; i < numActivos; i++) {
     const p = estado.difusores[i];
@@ -828,7 +773,6 @@ function dibujarMinimapa() {
     ctx.fillText(String(i + 1), cx, cy);
   }
 
-  // Handles de aristas (punto medio) — tiradores verdes
   for (let i = 0; i < 4; i++) {
     const a = verts[i];
     const b = verts[(i + 1) % 4];
@@ -841,7 +785,6 @@ function dibujarMinimapa() {
     ctx.strokeStyle = "#0b1120"; ctx.lineWidth = 1.5; ctx.stroke();
   }
 
-  // Handles de esquinas — tiradores celestes
   verts.forEach(([x, z], i) => {
     const [cx, cy] = mundoACanvas(x, z, tr);
     ctx.beginPath();
@@ -854,7 +797,6 @@ function dibujarMinimapa() {
     ctx.fillText(`V${i + 1}`, cx, cy);
   });
 
-  // Leyenda
   ctx.fillStyle = "#94a3b8"; ctx.font = "10px sans-serif";
   ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
   ctx.fillText(`Área ${g.area.toFixed(1)} m² · Perím ${g.perimetro.toFixed(1)} m · Zoom ${estado.zoomMinimap.toFixed(1)}x`, 8, Hc - 8);
@@ -877,13 +819,11 @@ function buscarCercano(wx, wz) {
 
   let best = null, bestD = radio;
 
-  // Esquinas (V1..V4)
   verts.forEach(([x, z], i) => {
     const d = dist2D([wx, wz], [x, z]);
     if (d < bestD) { bestD = d; best = { tipo: "vertice", index: i }; }
   });
 
-  // Paredes (punto medio de arista) — mover pared completa
   for (let i = 0; i < 4; i++) {
     const a = verts[i], b = verts[(i + 1) % 4];
     const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
@@ -891,8 +831,6 @@ function buscarCercano(wx, wz) {
     if (d < bestD) { bestD = d; best = { tipo: "pared", index: i }; }
   }
 
-  // Puertas
-  // Izq: arista V4→V1 → verts[3] a verts[0]
   {
     const a = verts[3], b = verts[0];
     const dx = b[0] - a[0], dz = b[1] - a[1];
@@ -904,7 +842,6 @@ function buscarCercano(wx, wz) {
     const d = dist2D([wx, wz], [px, pz]);
     if (d < bestD) { bestD = d; best = { tipo: "puertaIzq" }; }
   }
-  // Der: arista V2→V3 → verts[1] a verts[2]
   {
     const a = verts[1], b = verts[2];
     const dx = b[0] - a[0], dz = b[1] - a[1];
@@ -917,7 +854,6 @@ function buscarCercano(wx, wz) {
     if (d < bestD) { bestD = d; best = { tipo: "puertaDer" }; }
   }
 
-  // Difusores
   const numActivos = clamp(parseInt(document.getElementById("numDifusores").value) || 1, 1, 4);
   for (let i = 0; i < numActivos; i++) {
     const p = estado.difusores[i];
@@ -932,29 +868,16 @@ function moverElemento(target, wx, wz) {
 
   if (target.tipo === "vertice") {
     const i = target.index;
-    // Limitar a rango razonable
-    const nx = clamp(wx, -20, 20);
-    const nz = clamp(wz, -20, 20);
-    verts[i] = [nx, nz];
+    verts[i] = [clamp(wx, -20, 20), clamp(wz, -20, 20)];
     setVerticesInputs(verts);
   } else if (target.tipo === "pared") {
-    // Mover toda la pared (ambos vértices de la arista) manteniendo su dirección
     const i = target.index;
     const a = verts[i];
     const b = verts[(i + 1) % 4];
-    const ax0 = a[0], az0 = a[1];
-    const dx = wx - ax0, dz = wz - az0;
-    // Desplazamos los dos vértices de la arista con el mismo delta
-    // pero como usamos el punto medio como referencia, aplicamos
-    // desplazamiento desde la posición previa del mouse:
-    // Simplificación: trasladamos la arista de modo que su punto medio siga al mouse.
     const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
     const deltaX = wx - mx, deltaZ = wz - mz;
-    // Nuevos puntos
-    const aNew = [clamp(a[0] + deltaX, -20, 20), clamp(a[1] + deltaZ, -20, 20)];
-    const bNew = [clamp(b[0] + deltaX, -20, 20), clamp(b[1] + deltaZ, -20, 20)];
-    verts[i] = aNew;
-    verts[(i + 1) % 4] = bNew;
+    verts[i] = [clamp(a[0] + deltaX, -20, 20), clamp(a[1] + deltaZ, -20, 20)];
+    verts[(i + 1) % 4] = [clamp(b[0] + deltaX, -20, 20), clamp(b[1] + deltaZ, -20, 20)];
     setVerticesInputs(verts);
   } else if (target.tipo === "puertaIzq") {
     const a = verts[3], b = verts[0];
@@ -1032,15 +955,12 @@ function bindMinimap() {
 //  EVENTOS GENERALES
 // ============================================
 function bindInputs() {
-  // Vértices
   ["v1x", "v1z", "v2x", "v2z", "v3x", "v3z", "v4x", "v4z"].forEach(id => {
     document.getElementById(id).addEventListener("input", reconstruirTodo);
   });
 
-  // Alto
   document.getElementById("alto").addEventListener("input", reconstruirTodo);
 
-  // Otros parámetros
   const otros = [
     "puertaIzqZ", "puertaDerZ",
     "dif1X", "dif1Z", "dif2X", "dif2Z", "dif3X", "dif3Z", "dif4X", "dif4Z",
@@ -1062,7 +982,6 @@ function bindInputs() {
     reconstruirTodo();
   });
 
-  // Botón: reset a forma rectangular
   document.getElementById("btnResetForma").addEventListener("click", () => {
     setVerticesInputs([
       [-3.55, -1.65],
