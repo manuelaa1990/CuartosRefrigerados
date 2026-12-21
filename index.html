@@ -3,53 +3,66 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>🧊 Cuarto Frío 3D - Paredes Independientes</title>
+  <title>🧊 Cuarto Frío 3D - Dimensionamiento por Medidas y Paredes</title>
   <link rel="stylesheet" href="styles.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 </head>
 <body>
   <header>
-    <h1>🧊 Cuarto Frío 3D - Paredes Editables</h1>
-    <p>Mueve cada pared o esquina de forma independiente en el mini-mapa</p>
+    <h1>🧊 Cuarto Frío 3D - Dimensionamiento Simple</h1>
+    <p>Medidas directas del plano + edición independiente por pared</p>
   </header>
 
   <main class="layout">
-    <!-- FORMULARIO -->
+    <!-- PANEL IZQUIERDO -->
     <aside class="panel">
-      <h2>🗺️ Mini-mapa interactivo</h2>
+      <h2>📐 Medidas principales (m)</h2>
+      <div class="row">
+        <label>Largo total L</label>
+        <input type="number" id="largo" value="7.10" step="0.05" min="1" max="40" />
+      </div>
+      <div class="row">
+        <label>Ancho izquierdo A</label>
+        <input type="number" id="anchoA" value="3.30" step="0.05" min="0.5" max="20" />
+      </div>
+      <div class="row">
+        <label>Ancho derecho B</label>
+        <input type="number" id="anchoB" value="1.80" step="0.05" min="0.5" max="20" />
+      </div>
+      <div class="row">
+        <label>Alto H</label>
+        <input type="number" id="alto" value="2.10" step="0.05" min="0.5" max="10" />
+      </div>
+      <p class="hint-small">
+        💡 Si <b>A = B</b> → rectangular.<br>
+        Si <b>A ≠ B</b> → trapecio con pared superior inclinada.<br>
+        Con estos 4 valores ya tienes el cuarto exacto de tu plano.
+      </p>
+
+      <h2>🧱 Ajuste individual por pared</h2>
+      <div class="row">
+        <label>Pared a editar</label>
+        <select id="paredSelect">
+          <option value="superior" selected>Pared superior (inclinada)</option>
+          <option value="inferior">Pared inferior (recta)</option>
+          <option value="izquierda">Pared izquierda (A)</option>
+          <option value="derecha">Pared derecha (B)</option>
+        </select>
+      </div>
+
+      <div id="panelPared">
+        <!-- Se rellena dinámicamente según la pared elegida -->
+      </div>
+
+      <h2>🗺️ Mini-mapa (planta)</h2>
       <div class="minimap-wrap">
-        <canvas id="minimap" width="290" height="250"></canvas>
+        <canvas id="minimap" width="280" height="240"></canvas>
         <p class="hint-small">
-          🔵 Esquinas (mover vértice)<br>
-          🟩 Tiradores de pared (mover pared completa)<br>
-          🟧 Puertas · 🟪 Difusores<br>
-          Rueda del mouse: zoom
+          🔵 Arrastra los <b>puntos</b> de cada pared o el <b>tirador verde</b> (mueve solo esa pared).<br>
+          🟧 Puertas · 🟪 Difusores
         </p>
       </div>
-
-      <div class="row" style="margin-top:.5rem;">
-        <button id="btnResetForma" style="margin-top:0;">↺ Forma rectangular</button>
-      </div>
-
-      <h2>📐 Vértices (m)</h2>
-      <p class="hint-small">
-        V1: inf-izq · V2: inf-der · V3: sup-der · V4: sup-izq
-      </p>
-      <div class="row"><label>V1 X / Z</label>
-        <div class="pair"><input type="number" id="v1x" value="-3.55" step="0.05" /><input type="number" id="v1z" value="-1.65" step="0.05" /></div>
-      </div>
-      <div class="row"><label>V2 X / Z</label>
-        <div class="pair"><input type="number" id="v2x" value="3.55" step="0.05" /><input type="number" id="v2z" value="-0.90" step="0.05" /></div>
-      </div>
-      <div class="row"><label>V3 X / Z</label>
-        <div class="pair"><input type="number" id="v3x" value="3.55" step="0.05" /><input type="number" id="v3z" value="0.90" step="0.05" /></div>
-      </div>
-      <div class="row"><label>V4 X / Z</label>
-        <div class="pair"><input type="number" id="v4x" value="-3.55" step="0.05" /><input type="number" id="v4z" value="1.65" step="0.05" /></div>
-      </div>
-
-      <div class="row"><label>Alto H (m)</label><input type="number" id="alto" value="2.10" step="0.1" min="0.5" max="10" /></div>
 
       <h2>🚪 Puertas</h2>
       <div class="row"><label>Puerta izq. Z (m)</label><input type="number" id="puertaIzqZ" value="0" step="0.1" /></div>
@@ -65,21 +78,22 @@
           <option value="tobera">Tobera rotacional</option>
         </select>
       </div>
-      <div class="row"><label>Nº difusores (1-4)</label><input type="number" id="numDifusores" value="2" step="1" min="1" max="4" /></div>
+      <div class="row">
+        <label>Nº difusores (1-4)</label>
+        <input type="number" id="numDifusores" value="1" step="1" min="1" max="4" />
+      </div>
 
-      <div class="dif-coords">
-        <div class="row"><label>Dif. 1 X / Z</label>
-          <div class="pair"><input type="number" id="dif1X" value="-2.0" step="0.1" /><input type="number" id="dif1Z" value="0.5" step="0.1" /></div>
-        </div>
-        <div class="row"><label>Dif. 2 X / Z</label>
-          <div class="pair"><input type="number" id="dif2X" value="2.0" step="0.1" /><input type="number" id="dif2Z" value="-0.2" step="0.1" /></div>
-        </div>
-        <div class="row"><label>Dif. 3 X / Z</label>
-          <div class="pair"><input type="number" id="dif3X" value="0" step="0.1" /><input type="number" id="dif3Z" value="0" step="0.1" /></div>
-        </div>
-        <div class="row"><label>Dif. 4 X / Z</label>
-          <div class="pair"><input type="number" id="dif4X" value="0" step="0.1" /><input type="number" id="dif4Z" value="0" step="0.1" /></div>
-        </div>
+      <div class="row"><label>Dif. 1 X / Z</label>
+        <div class="pair"><input type="number" id="dif1X" value="-1.5" step="0.1" /><input type="number" id="dif1Z" value="0" step="0.1" /></div>
+      </div>
+      <div class="row"><label>Dif. 2 X / Z</label>
+        <div class="pair"><input type="number" id="dif2X" value="1.5" step="0.1" /><input type="number" id="dif2Z" value="0" step="0.1" /></div>
+      </div>
+      <div class="row"><label>Dif. 3 X / Z</label>
+        <div class="pair"><input type="number" id="dif3X" value="0" step="0.1" /><input type="number" id="dif3Z" value="0" step="0.1" /></div>
+      </div>
+      <div class="row"><label>Dif. 4 X / Z</label>
+        <div class="pair"><input type="number" id="dif4X" value="0" step="0.1" /><input type="number" id="dif4Z" value="0" step="0.1" /></div>
       </div>
 
       <div class="row"><label>Velocidad (m/s)</label><input type="number" id="velDifusor" value="2.5" step="0.1" min="1" max="6" /></div>
@@ -136,7 +150,7 @@
         <span class="tag tag-wb" id="tagWB">B: 1.80 m</span>
         <span class="tag tag-h" id="tagH">H: 2.10 m</span>
       </div>
-      <div class="shape-badge" id="shapeBadge">Polígono libre</div>
+      <div class="shape-badge" id="shapeBadge">Trapecio (cateto inclinado)</div>
       <div class="difusor-badge" id="difusorBadge">🌀 Difusor: —</div>
     </section>
 
