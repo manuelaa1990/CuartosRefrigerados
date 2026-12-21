@@ -20,12 +20,8 @@ function humedadAbs(T, HR) {
 }
 
 // ============================================
-//  GEOMETRÍA: TRAPECIO / CATETO INCLINADO RECTO
+//  GEOMETRÍA: TRAPECIO / CATETO INCLINADO
 // ============================================
-// Vista en planta (X = largo L, Z = ancho):
-//   Izquierda (x = -L/2): ancho A (ej. 3.30 m)
-//   Derecha   (x = +L/2): ancho B (ej. 1.80 m)
-//   La unión entre A y B es una RECTA INCLINADA continua.
 function getPoligonoPlanta(L, anchoIzq, anchoDer) {
   const eps = 1e-4;
   const A = anchoIzq;
@@ -35,8 +31,7 @@ function getPoligonoPlanta(L, anchoIzq, anchoDer) {
     const W = A;
     return {
       esTrapecio: false,
-      W,
-      A, B,
+      W, A, B,
       vertices: [
         [-L / 2, -W / 2],
         [ L / 2, -W / 2],
@@ -48,10 +43,10 @@ function getPoligonoPlanta(L, anchoIzq, anchoDer) {
     };
   }
 
-  const p1 = [-L / 2, -A / 2]; // inf-izq
-  const p2 = [ L / 2, -B / 2]; // inf-der
-  const p3 = [ L / 2,  B / 2]; // sup-der
-  const p4 = [-L / 2,  A / 2]; // sup-izq
+  const p1 = [-L / 2, -A / 2];
+  const p2 = [ L / 2, -B / 2];
+  const p3 = [ L / 2,  B / 2];
+  const p4 = [-L / 2,  A / 2];
 
   const area = ((A + B) / 2) * L;
   const ladoInclinado = Math.hypot(L, (A - B) / 2);
@@ -66,6 +61,34 @@ function getPoligonoPlanta(L, anchoIzq, anchoDer) {
     perimetro,
   };
 }
+
+// Verifica si un punto (x,z) está dentro del polígono (trapecio/rect)
+function puntoDentroPoligono(x, z, verts) {
+  let inside = false;
+  for (let i = 0, j = verts.length - 1; i < verts.length; j = i++) {
+    const xi = verts[i][0], zi = verts[i][1];
+    const xj = verts[j][0], zj = verts[j][1];
+    const intersect = ((zi > z) !== (zj > z)) &&
+      (x < (xj - xi) * (z - zi) / (zj - zi + 1e-12) + xi);
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+// ============================================
+//  ESTADO DE POSICIONES (puertas y difusores)
+// ============================================
+// Se inicializan al cargar y se actualizan desde inputs / minimapa
+const estado = {
+  puertaIzq: { x: 0, z: 0 },
+  puertaDer: { x: 0, z: 0 },
+  difusores: [
+    { x: -2.0, z: 0.5 },
+    { x:  2.0, z: -0.2 },
+    { x: 0, z: 0 },
+    { x: 0, z: 0 },
+  ],
+};
 
 // ============================================
 //  ESCENA 3D
@@ -142,8 +165,10 @@ function init3D() {
   });
 
   animate();
+  leerEstadoDesdeInputs();
   construirCuarto(7.10, 3.30, 1.80, 2.10);
   calcular();
+  dibujarMinimapa();
 }
 
 function onResize() {
@@ -163,7 +188,22 @@ function animate() {
 }
 
 // ============================================
-//  CONSTRUIR CUARTO 3D (trapecio extruido)
+//  LEER ESTADO DE PUERTAS/DIFUSORES DESDE INPUTS
+// ============================================
+function leerEstadoDesdeInputs() {
+  estado.puertaIzq.x = parseFloat(document.getElementById("puertaIzqX").value) || 0;
+  estado.puertaIzq.z = parseFloat(document.getElementById("puertaIzqZ").value) || 0;
+  estado.puertaDer.x = parseFloat(document.getElementById("puertaDerX").value) || 0;
+  estado.puertaDer.z = parseFloat(document.getElementById("puertaDerZ").value) || 0;
+
+  for (let i = 0; i < 4; i++) {
+    estado.difusores[i].x = parseFloat(document.getElementById(`dif${i+1}X`).value) || 0;
+    estado.difusores[i].z = parseFloat(document.getElementById(`dif${i+1}Z`).value) || 0;
+  }
+}
+
+// ============================================
+//  CONSTRUIR CUARTO 3D
 // ============================================
 function construirCuarto(L, anchoIzq, anchoDer, H) {
   if (cuartoGroup) {
@@ -180,7 +220,6 @@ function construirCuarto(L, anchoIzq, anchoDer, H) {
   cuartoGroup = new THREE.Group();
   const geo = getPoligonoPlanta(L, anchoIzq, anchoDer);
 
-  // Shape en XY (luego se rota -PI/2 en X para quedar en XZ)
   const shape = new THREE.Shape();
   geo.vertices.forEach(([x, z], i) => {
     if (i === 0) shape.moveTo(x, z);
@@ -188,12 +227,11 @@ function construirCuarto(L, anchoIzq, anchoDer, H) {
   });
   shape.closePath();
 
-  // ---------- PISO ----------
+  // PISO
   const piso = new THREE.Mesh(
     new THREE.ShapeGeometry(shape),
     new THREE.MeshStandardMaterial({
-      color: 0x1e293b, roughness: 0.85, metalness: 0.25,
-      side: THREE.DoubleSide,
+      color: 0x1e293b, roughness: 0.85, metalness: 0.25, side: THREE.DoubleSide,
     })
   );
   piso.rotation.x = -Math.PI / 2;
@@ -201,35 +239,28 @@ function construirCuarto(L, anchoIzq, anchoDer, H) {
   piso.receiveShadow = true;
   cuartoGroup.add(piso);
 
-  // ---------- TECHO ----------
+  // TECHO
   const techo = new THREE.Mesh(
     new THREE.ShapeGeometry(shape),
     new THREE.MeshStandardMaterial({
       color: 0x0ea5e9, roughness: 0.4, metalness: 0.4,
-      transparent: true, opacity: 0.30, side: THREE.DoubleSide,
+      transparent: true, opacity: 0.28, side: THREE.DoubleSide,
     })
   );
   techo.rotation.x = -Math.PI / 2;
   techo.position.y = H;
   cuartoGroup.add(techo);
 
-  // ---------- PAREDES (extrusión del trapecio) ----------
+  // PAREDES
   const extrudeGeo = new THREE.ExtrudeGeometry(shape, {
-    depth: H,
-    bevelEnabled: false,
+    depth: H, bevelEnabled: false,
   });
   const paredes = new THREE.Mesh(
     extrudeGeo,
     new THREE.MeshPhysicalMaterial({
-      color: 0x38bdf8,
-      roughness: 0.15,
-      metalness: 0.2,
-      transmission: 0.55,
-      transparent: true,
-      opacity: 0.25,
-      thickness: 0.5,
-      side: THREE.DoubleSide,
-      clearcoat: 1,
+      color: 0x38bdf8, roughness: 0.15, metalness: 0.2,
+      transmission: 0.55, transparent: true, opacity: 0.25,
+      thickness: 0.5, side: THREE.DoubleSide, clearcoat: 1,
     })
   );
   paredes.rotation.x = -Math.PI / 2;
@@ -237,27 +268,24 @@ function construirCuarto(L, anchoIzq, anchoDer, H) {
   paredes.receiveShadow = true;
   cuartoGroup.add(paredes);
 
-  // ---------- ARISTAS LIMPIAS ----------
+  // ARISTAS
   agregarAristasLimpias(geo.vertices, H);
 
-  // ---------- PUERTAS LATERALES ----------
+  // PUERTAS
   agregarPuertas(geo, H, L);
 
-  // ---------- EVAPORADOR DE PISO (2 VENTILADORES) ----------
-  agregarEvaporadorPiso(L, anchoIzq, anchoDer, H);
+  // DIFUSORES (según tipo)
+  agregarDifusores(L, anchoIzq, anchoDer, H, geo);
 
-  // ---------- FLECHAS DE FLUJO ----------
-  agregarFlechasFlujo(L, anchoIzq, anchoDer, H);
-
-  // ---------- PARTÍCULAS DE FRÍO ----------
+  // PARTÍCULAS
   cuartoGroup.add(crearParticulasFrio(L, anchoIzq, anchoDer, H));
 
-  // ---------- ETIQUETAS 3D ----------
+  // ETIQUETAS
   agregarEtiquetasDimensiones(L, anchoIzq, anchoDer, H, geo);
 
   scene.add(cuartoGroup);
 
-  // Ajustar cámara
+  // Cámara
   const maxW = Math.max(anchoIzq, anchoDer);
   const size = Math.max(L, maxW, H);
   const dist = size * 1.75;
@@ -267,21 +295,17 @@ function construirCuarto(L, anchoIzq, anchoDer, H) {
   controls.maxDistance = size * 6;
   controls.minDistance = size * 0.8;
 
-  // Badges y tags superiores
+  // Badges
   document.getElementById("shapeBadge").textContent =
     geo.esTrapecio ? "Trapecio (cateto recto)" : "Rectangular";
-
   document.getElementById("tagL").textContent = `L: ${L.toFixed(2)} m`;
   document.getElementById("tagWA").textContent = `A: ${anchoIzq.toFixed(2)} m`;
   document.getElementById("tagWB").textContent = `B: ${anchoDer.toFixed(2)} m`;
   document.getElementById("tagH").textContent = `H: ${H.toFixed(2)} m`;
-
-  // Dibujar difusor extra si el usuario elige otro tipo
-  dibujarDifusorExtra(L, anchoIzq, anchoDer, H, geo);
 }
 
 // ============================================
-//  ARISTAS LIMPIAS DEL PRISMA
+//  ARISTAS
 // ============================================
 function agregarAristasLimpias(vertices, H) {
   const points = [];
@@ -289,13 +313,10 @@ function agregarAristasLimpias(vertices, H) {
   for (let i = 0; i < n; i++) {
     const [x1, z1] = vertices[i];
     const [x2, z2] = vertices[(i + 1) % n];
-    // Base inferior
     points.push(new THREE.Vector3(x1, 0.02, z1));
     points.push(new THREE.Vector3(x2, 0.02, z2));
-    // Base superior
     points.push(new THREE.Vector3(x1, H, z1));
     points.push(new THREE.Vector3(x2, H, z2));
-    // Verticales
     points.push(new THREE.Vector3(x1, 0.02, z1));
     points.push(new THREE.Vector3(x1, H, z1));
   }
@@ -305,33 +326,197 @@ function agregarAristasLimpias(vertices, H) {
 }
 
 // ============================================
-//  PUERTAS LATERALES (izq y der)
+//  PUERTAS (con posición editable)
 // ============================================
 function agregarPuertas(geo, H, L) {
   const puertaMat = new THREE.MeshStandardMaterial({
-    color: 0xf59e0b,
-    roughness: 0.3,
-    metalness: 0.7,
-    emissive: 0x451a03,
-    emissiveIntensity: 0.35,
+    color: 0xf59e0b, roughness: 0.3, metalness: 0.7,
+    emissive: 0x451a03, emissiveIntensity: 0.35,
   });
 
-  // Izquierda (x = -L/2, ancho A)
+  const pH = Math.min(H * 0.78, 2.0);
+
+  // Izquierda: sobre pared x = -L/2, z según estado.puertaIzq.z
   const pW1 = Math.min(1.1, geo.A * 0.4);
-  const pH1 = Math.min(H * 0.78, 2.0);
-  const p1 = new THREE.Mesh(new THREE.BoxGeometry(0.08, pH1, pW1), puertaMat);
-  p1.position.set(-L / 2 - 0.04, pH1 / 2, 0);
+  const z1 = clamp(estado.puertaIzq.z, -geo.A / 2 + pW1 / 2, geo.A / 2 - pW1 / 2);
+  const p1 = new THREE.Mesh(new THREE.BoxGeometry(0.08, pH, pW1), puertaMat);
+  p1.position.set(-L / 2 - 0.04, pH / 2, z1);
+  p1.castShadow = true;
   cuartoGroup.add(p1);
 
-  // Derecha (x = +L/2, ancho B)
+  // Derecha: sobre pared x = +L/2, z según estado.puertaDer.z
   const pW2 = Math.min(1.1, geo.B * 0.4);
-  const p2 = new THREE.Mesh(new THREE.BoxGeometry(0.08, pH1, pW2), puertaMat);
-  p2.position.set(L / 2 + 0.04, pH1 / 2, 0);
+  const z2 = clamp(estado.puertaDer.z, -geo.B / 2 + pW2 / 2, geo.B / 2 - pW2 / 2);
+  const p2 = new THREE.Mesh(new THREE.BoxGeometry(0.08, pH, pW2), puertaMat);
+  p2.position.set(L / 2 + 0.04, pH / 2, z2);
+  p2.castShadow = true;
   cuartoGroup.add(p2);
 }
 
+function clamp(v, min, max) {
+  return Math.max(min, Math.min(max, v));
+}
+
 // ============================================
-//  EVAPORADOR DE PISO CON 2 VENTILADORES
+//  DIFUSORES (según tipo)
+// ============================================
+function agregarDifusores(L, A, B, H, geo) {
+  const tipo = document.getElementById("tipoDifusor").value;
+  const numActivos = clamp(parseInt(document.getElementById("numDifusores").value) || 1, 1, 4);
+
+  if (tipo === "piso") {
+    agregarEvaporadorPiso(L, A, B, H);
+    return;
+  }
+
+  // Para techo / tobera: usar estado.difusores[i]
+  for (let i = 0; i < numActivos; i++) {
+    const pos = estado.difusores[i];
+    // Asegurar que esté dentro del polígono
+    const x = clamp(pos.x, -L / 2 + 0.4, L / 2 - 0.4);
+    const z = clamp(pos.z, -Math.max(A, B) / 2 + 0.3, Math.max(A, B) / 2 - 0.3);
+    if (!puntoDentroPoligono(x, z, geo.vertices)) continue;
+
+    if (tipo === "bajoperfil") {
+      agregarDifusorBajoPerfil(x, z, H);
+    } else if (tipo === "biflujo") {
+      agregarDifusorBiflujo(x, z, H);
+    } else if (tipo === "tobera") {
+      agregarDifusorTobera(x, z, H);
+    }
+  }
+}
+
+// ============================================
+//  DIFUSOR BAJO PERFIL (techo, expulsión frontal)
+// ============================================
+function agregarDifusorBajoPerfil(x, z, H) {
+  const grupo = new THREE.Group();
+  grupo.position.set(x, H - 0.09, z);
+
+  // Cuerpo bajo perfil
+  const cuerpo = new THREE.Mesh(
+    new THREE.BoxGeometry(1.2, 0.16, 0.45),
+    new THREE.MeshStandardMaterial({
+      color: 0x1e40af, roughness: 0.35, metalness: 0.65,
+      emissive: 0x1e3a8a, emissiveIntensity: 0.2,
+    })
+  );
+  cuerpo.castShadow = true;
+  grupo.add(cuerpo);
+
+  // Rejilla frontal (cara +X) con lamas horizontales
+  for (let i = 0; i < 4; i++) {
+    const lama = new THREE.Mesh(
+      new THREE.BoxGeometry(0.02, 0.02, 0.4),
+      new THREE.MeshStandardMaterial({
+        color: 0x94a3b8, roughness: 0.3, metalness: 0.85,
+      })
+    );
+    lama.position.set(0.6 + 0.01, -0.05 + i * 0.035, 0);
+    grupo.add(lama);
+  }
+
+  // Flechas de flujo horizontal (+X)
+  for (let k = -1; k <= 1; k++) {
+    const cono = new THREE.Mesh(
+      new THREE.ConeGeometry(0.06, 0.32, 8),
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8, transparent: true, opacity: 0.6,
+      })
+    );
+    cono.position.set(0.85, 0, k * 0.13);
+    cono.rotation.z = -Math.PI / 2;
+    grupo.add(cono);
+  }
+
+  cuartoGroup.add(grupo);
+}
+
+// ============================================
+//  DIFUSOR BIFLUJO (techo, doble descarga)
+// ============================================
+function agregarDifusorBiflujo(x, z, H) {
+  const grupo = new THREE.Group();
+  grupo.position.set(x, H - 0.1, z);
+
+  // Cuerpo rectangular con dos salidas opuestas (±X)
+  const cuerpo = new THREE.Mesh(
+    new THREE.BoxGeometry(0.9, 0.2, 0.55),
+    new THREE.MeshStandardMaterial({
+      color: 0x7c3aed, roughness: 0.35, metalness: 0.65,
+      emissive: 0x3b0764, emissiveIntensity: 0.25,
+    })
+  );
+  cuerpo.castShadow = true;
+  grupo.add(cuerpo);
+
+  // Lamas en ambas caras (±X)
+  for (let side = -1; side <= 1; side += 2) {
+    for (let i = 0; i < 3; i++) {
+      const lama = new THREE.Mesh(
+        new THREE.BoxGeometry(0.02, 0.025, 0.48),
+        new THREE.MeshStandardMaterial({
+          color: 0x94a3b8, roughness: 0.3, metalness: 0.85,
+        })
+      );
+      lama.position.set(side * 0.46, -0.06 + i * 0.04, 0);
+      grupo.add(lama);
+    }
+  }
+
+  // Flechas de flujo en ambas direcciones (±X)
+  for (let side = -1; side <= 1; side += 2) {
+    for (let k = -1; k <= 1; k++) {
+      const cono = new THREE.Mesh(
+        new THREE.ConeGeometry(0.055, 0.3, 8),
+        new THREE.MeshBasicMaterial({
+          color: 0x38bdf8, transparent: true, opacity: 0.6,
+        })
+      );
+      cono.position.set(side * 0.7, 0, k * 0.14);
+      cono.rotation.z = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+      grupo.add(cono);
+    }
+  }
+
+  cuartoGroup.add(grupo);
+}
+
+// ============================================
+//  DIFUSOR TOBERA ROTACIONAL
+// ============================================
+function agregarDifusorTobera(x, z, H) {
+  const grupo = new THREE.Group();
+  grupo.position.set(x, H - 0.18, z);
+
+  const cuerpo = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.2, 0.28, 0.3, 16),
+    new THREE.MeshStandardMaterial({
+      color: 0x0ea5e9, roughness: 0.35, metalness: 0.7,
+      emissive: 0x075985, emissiveIntensity: 0.25,
+    })
+  );
+  cuerpo.castShadow = true;
+  grupo.add(cuerpo);
+
+  // Abertura direccional (cono de flujo en +X)
+  const cono = new THREE.Mesh(
+    new THREE.ConeGeometry(0.15, 0.4, 12, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: 0x38bdf8, transparent: true, opacity: 0.35,
+      side: THREE.DoubleSide,
+    })
+  );
+  cono.position.set(0.35, 0, 0);
+  cono.rotation.z = -Math.PI / 2;
+  grupo.add(cono);
+
+  cuartoGroup.add(grupo);
+}
+
+// ============================================
+//  EVAPORADOR DE PISO (2 ventiladores)
 // ============================================
 function agregarEvaporadorPiso(L, anchoIzq, anchoDer, H) {
   const grupoEvap = new THREE.Group();
@@ -342,7 +527,6 @@ function agregarEvaporadorPiso(L, anchoIzq, anchoDer, H) {
   const evapD = Math.min(0.7, anchoMed * 0.35);
   const evapH = 0.45;
 
-  // Cuerpo
   const cuerpo = new THREE.Mesh(
     new THREE.BoxGeometry(evapW, evapH, evapD),
     new THREE.MeshStandardMaterial({
@@ -354,7 +538,6 @@ function agregarEvaporadorPiso(L, anchoIzq, anchoDer, H) {
   cuerpo.castShadow = true;
   grupoEvap.add(cuerpo);
 
-  // Marco superior
   const marco = new THREE.Mesh(
     new THREE.BoxGeometry(evapW + 0.08, 0.05, evapD + 0.08),
     new THREE.MeshStandardMaterial({
@@ -364,7 +547,6 @@ function agregarEvaporadorPiso(L, anchoIzq, anchoDer, H) {
   marco.position.set(0, evapH + 0.025, 0);
   grupoEvap.add(marco);
 
-  // 2 ventiladores
   const radio = Math.min(evapD * 0.35, evapW * 0.18);
   const offsetX = evapW * 0.25;
   [-offsetX, offsetX].forEach((dx) => {
@@ -379,7 +561,6 @@ function agregarEvaporadorPiso(L, anchoIzq, anchoDer, H) {
     anillo.position.set(dx, evapH + 0.06, 0);
     grupoEvap.add(anillo);
 
-    // Aspas
     for (let i = 0; i < 4; i++) {
       const aspa = new THREE.Mesh(
         new THREE.BoxGeometry(radio * 1.6, 0.01, 0.06),
@@ -392,18 +573,6 @@ function agregarEvaporadorPiso(L, anchoIzq, anchoDer, H) {
       grupoEvap.add(aspa);
     }
 
-    // Aros concéntricos
-    for (let r = radio * 0.35; r < radio; r += radio * 0.3) {
-      const aro = new THREE.Mesh(
-        new THREE.TorusGeometry(r, 0.008, 6, 20),
-        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.6 })
-      );
-      aro.rotation.x = Math.PI / 2;
-      aro.position.set(dx, evapH + 0.075, 0);
-      grupoEvap.add(aro);
-    }
-
-    // Flechas de aire hacia arriba
     for (let k = -1; k <= 1; k++) {
       const cono = new THREE.Mesh(
         new THREE.ConeGeometry(0.05, 0.28, 8),
@@ -418,171 +587,6 @@ function agregarEvaporadorPiso(L, anchoIzq, anchoDer, H) {
 
   grupoEvap.position.set(0, 0.02, 0);
   cuartoGroup.add(grupoEvap);
-}
-
-// ============================================
-//  FLECHAS DE CIRCULACIÓN
-// ============================================
-function agregarFlechasFlujo(L, anchoIzq, anchoDer, H) {
-  const mat = new THREE.MeshBasicMaterial({
-    color: 0x38bdf8, transparent: true, opacity: 0.45,
-  });
-
-  const yTop = H * 0.85;
-  const arrowLen = Math.min(1.2, L * 0.18);
-  const dirX = L / 2 - arrowLen;
-
-  const a1 = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.35, 8), mat);
-  a1.position.set(dirX * 0.5, yTop, anchoDer * 0.25);
-  a1.rotation.z = -Math.PI / 2;
-  cuartoGroup.add(a1);
-
-  const a2 = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.35, 8), mat);
-  a2.position.set(dirX * 0.6, H * 0.4, anchoIzq * 0.3);
-  a2.rotation.z = Math.PI / 2;
-  cuartoGroup.add(a2);
-
-  const a3 = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.35, 8), mat);
-  a3.position.set(dirX * 0.7, H * 0.6, -anchoDer * 0.3);
-  a3.rotation.z = -Math.PI / 2;
-  cuartoGroup.add(a3);
-}
-
-// ============================================
-//  DIFUSOR EXTRA (si no es unidad de piso)
-// ============================================
-function dibujarDifusorExtra(L, anchoIzq, anchoDer, H, geo) {
-  const tipoSel = document.getElementById("tipoDifusor").value;
-
-  const old = cuartoGroup.getObjectByName("difusorExtra");
-  if (old) {
-    cuartoGroup.remove(old);
-    old.traverse(o => {
-      if (o.geometry) o.geometry.dispose();
-      if (o.material) {
-        if (Array.isArray(o.material)) o.material.forEach(m => m.dispose());
-        else o.material.dispose();
-      }
-    });
-  }
-
-  if (tipoSel === "rejilla") return; // evaporador de piso ya está dibujado
-
-  const difData = calcularCaudalYDifusores();
-  const numDif = Math.max(1, difData.numDif);
-  const grupo = new THREE.Group();
-  grupo.name = "difusorExtra";
-
-  let difusorGeo;
-  if (tipoSel === "tobera") {
-    difusorGeo = new THREE.CylinderGeometry(0.15, 0.2, 0.25, 16);
-  } else if (tipoSel === "lineal") {
-    difusorGeo = new THREE.BoxGeometry(0.8, 0.1, 0.15);
-  } else {
-    difusorGeo = new THREE.BoxGeometry(0.5, 0.08, 0.5);
-  }
-
-  const difusorMat = new THREE.MeshStandardMaterial({
-    color: 0xa855f7, roughness: 0.35, metalness: 0.6,
-    emissive: 0x4c1d95, emissiveIntensity: 0.4,
-  });
-
-  const anchoMed = (anchoIzq + anchoDer) / 2;
-  const cols = Math.ceil(Math.sqrt(numDif));
-  const rows = Math.ceil(numDif / cols);
-  const stepX = (L * 0.7) / (cols + 1);
-  const stepZ = (anchoMed * 0.7) / (rows + 1);
-
-  let count = 0;
-  for (let i = 0; i < rows && count < numDif; i++) {
-    for (let j = 0; j < cols && count < numDif; j++) {
-      const x = -L * 0.35 + stepX * (j + 1);
-      const z = -anchoMed * 0.35 + stepZ * (i + 1);
-      const dif = new THREE.Mesh(difusorGeo, difusorMat);
-      dif.position.set(x, H - 0.15, z);
-      grupo.add(dif);
-
-      const flujo = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.22, 0.32, 0.6, 12, 1, true),
-        new THREE.MeshBasicMaterial({
-          color: 0x38bdf8, transparent: true, opacity: 0.18,
-          side: THREE.DoubleSide, depthWrite: false,
-        })
-      );
-      flujo.position.set(x, H - 0.55, z);
-      grupo.add(flujo);
-      count++;
-    }
-  }
-  cuartoGroup.add(grupo);
-}
-
-// ============================================
-//  CÁLCULO CAUDAL Y DIFUSORES
-// ============================================
-function calcularCaudalYDifusores() {
-  const L = parseFloat(document.getElementById("largo").value) || 7.10;
-  const A = parseFloat(document.getElementById("anchoA").value) || 3.30;
-  const B = parseFloat(document.getElementById("anchoB").value) || 1.80;
-  const H = parseFloat(document.getElementById("alto").value) || 2.10;
-  const Tint = parseFloat(document.getElementById("tint").value);
-  const Text = parseFloat(document.getElementById("text").value);
-  const HR = parseFloat(document.getElementById("hr").value);
-  const lambda = parseFloat(document.getElementById("aislamiento").value);
-  const espesor_m = (parseFloat(document.getElementById("espesor").value) || 150) / 1000;
-  const cpProd = parseFloat(document.getElementById("producto").value);
-  const masa = parseFloat(document.getElementById("masa").value);
-  const personas = parseFloat(document.getElementById("personas").value);
-  const horasLuz = parseFloat(document.getElementById("luces").value);
-  const potLuz = parseFloat(document.getElementById("potluz").value);
-  const motores = parseFloat(document.getElementById("motores").value);
-  const seg = (parseFloat(document.getElementById("seguridad").value) || 0) / 100;
-  const deltaTaire = parseFloat(document.getElementById("deltaTaire").value) || 6;
-  const velDif = parseFloat(document.getElementById("velDifusor").value) || 2.5;
-  const numDifInput = parseInt(document.getElementById("numDifusores").value) || 0;
-
-  const geo = getPoligonoPlanta(L, A, B);
-  const { area, perimetro } = geo;
-  const volumen = area * H;
-  const areaEnvolvente = 2 * area + perimetro * H;
-
-  const U = lambda / espesor_m;
-  const Q_paredes = U * areaEnvolvente * (Text - Tint);
-  const caudal_kg_s = (volumen * 0.5 * RHO_AIRE) / 3600;
-  const Q_inf_sens = caudal_kg_s * CP_AIRE * 1000 * (Text - Tint);
-  const wExt = humedadAbs(Text, HR);
-  const wInt = humedadAbs(Tint, 90);
-  const Q_inf_lat = caudal_kg_s * (wExt - wInt) * H_LV * 1000;
-  const Q_producto = (masa * cpProd * Math.max(0, 20 - Tint) * 1000) / (24 * 3600);
-  const Q_personas = personas * CALOR_PERSONA;
-  const Q_luces = (potLuz * horasLuz) / 24;
-  const Q_motores = motores * CFM_A_W;
-
-  const Q_total = Q_paredes + Q_inf_sens + Q_inf_lat + Q_producto +
-                  Q_personas + Q_luces + Q_motores;
-  const Q_seg = Q_total * (1 + seg);
-
-  const caudal_m3_h = (Q_seg / (RHO_AIRE * CP_AIRE * 1000 * deltaTaire)) * 3600;
-  const caudal_m3_s = caudal_m3_h / 3600;
-
-  let numDif = numDifInput;
-  if (numDif <= 0) {
-    numDif = Math.max(1, Math.ceil(caudal_m3_h / 150));
-  }
-
-  const areaDescargaTotal = caudal_m3_s / velDif;
-  const areaPorDifusor = areaDescargaTotal / numDif;
-  const ladoDifusor = Math.sqrt(areaPorDifusor);
-  const alcance = ladoDifusor * 20;
-
-  return {
-    Q_seg, caudal_m3_h, caudal_m3_s,
-    numDif, areaDescargaTotal, areaPorDifusor,
-    ladoDifusor, alcance, velDif, deltaTaire,
-    tipo: document.getElementById("tipoDifusor").value,
-    area, perimetro, volumen, areaEnvolvente,
-    esTrapecio: geo.esTrapecio,
-  };
 }
 
 // ============================================
@@ -611,7 +615,6 @@ function hacerSpriteTexto(texto, color = "#38bdf8") {
 
 function agregarEtiquetasDimensiones(L, A, B, H, geo) {
   const zMin = -Math.max(A, B) / 2;
-
   const sL = hacerSpriteTexto(`L = ${L.toFixed(2)} m`, "#38bdf8");
   sL.position.set(0, 0.35, zMin - 0.7);
   cuartoGroup.add(sL);
@@ -633,7 +636,6 @@ function crearParticulasFrio(L, A, B, H) {
   const count = 130;
   const positions = new Float32Array(count * 3);
   const maxW = Math.max(A, B);
-
   for (let i = 0; i < count; i++) {
     positions[i * 3]     = (Math.random() - 0.5) * L * 0.9;
     positions[i * 3 + 1] = 0.2 + Math.random() * (H - 0.3);
@@ -651,8 +653,69 @@ function crearParticulasFrio(L, A, B, H) {
 }
 
 // ============================================
-//  CÁLCULO TÉRMICO + RESULTADOS
+//  CÁLCULO TÉRMICO + DIFUSORES
 // ============================================
+function calcularCaudalYDifusores() {
+  const L = parseFloat(document.getElementById("largo").value) || 7.10;
+  const A = parseFloat(document.getElementById("anchoA").value) || 3.30;
+  const B = parseFloat(document.getElementById("anchoB").value) || 1.80;
+  const H = parseFloat(document.getElementById("alto").value) || 2.10;
+  const Tint = parseFloat(document.getElementById("tint").value);
+  const Text = parseFloat(document.getElementById("text").value);
+  const HR = parseFloat(document.getElementById("hr").value);
+  const lambda = parseFloat(document.getElementById("aislamiento").value);
+  const espesor_m = (parseFloat(document.getElementById("espesor").value) || 150) / 1000;
+  const cpProd = parseFloat(document.getElementById("producto").value);
+  const masa = parseFloat(document.getElementById("masa").value);
+  const personas = parseFloat(document.getElementById("personas").value);
+  const horasLuz = parseFloat(document.getElementById("luces").value);
+  const potLuz = parseFloat(document.getElementById("potluz").value);
+  const motores = parseFloat(document.getElementById("motores").value);
+  const seg = (parseFloat(document.getElementById("seguridad").value) || 0) / 100;
+  const deltaTaire = parseFloat(document.getElementById("deltaTaire").value) || 6;
+  const velDif = parseFloat(document.getElementById("velDifusor").value) || 2.5;
+  const numDifInput = parseInt(document.getElementById("numDifusores").value) || 1;
+
+  const geo = getPoligonoPlanta(L, A, B);
+  const { area, perimetro } = geo;
+  const volumen = area * H;
+  const areaEnvolvente = 2 * area + perimetro * H;
+
+  const U = lambda / espesor_m;
+  const Q_paredes = U * areaEnvolvente * (Text - Tint);
+  const caudal_kg_s = (volumen * 0.5 * RHO_AIRE) / 3600;
+  const Q_inf_sens = caudal_kg_s * CP_AIRE * 1000 * (Text - Tint);
+  const wExt = humedadAbs(Text, HR);
+  const wInt = humedadAbs(Tint, 90);
+  const Q_inf_lat = caudal_kg_s * (wExt - wInt) * H_LV * 1000;
+  const Q_producto = (masa * cpProd * Math.max(0, 20 - Tint) * 1000) / (24 * 3600);
+  const Q_personas = personas * CALOR_PERSONA;
+  const Q_luces = (potLuz * horasLuz) / 24;
+  const Q_motores = motores * CFM_A_W;
+
+  const Q_total = Q_paredes + Q_inf_sens + Q_inf_lat + Q_producto +
+                  Q_personas + Q_luces + Q_motores;
+  const Q_seg = Q_total * (1 + seg);
+
+  const caudal_m3_h = (Q_seg / (RHO_AIRE * CP_AIRE * 1000 * deltaTaire)) * 3600;
+  const caudal_m3_s = caudal_m3_h / 3600;
+
+  const numDif = numDifInput;
+  const areaDescargaTotal = caudal_m3_s / velDif;
+  const areaPorDifusor = areaDescargaTotal / numDif;
+  const ladoDifusor = Math.sqrt(areaPorDifusor);
+  const alcance = ladoDifusor * 20;
+
+  return {
+    Q_seg, caudal_m3_h, caudal_m3_s,
+    numDif, areaDescargaTotal, areaPorDifusor,
+    ladoDifusor, alcance, velDif, deltaTaire,
+    tipo: document.getElementById("tipoDifusor").value,
+    area, perimetro, volumen, areaEnvolvente,
+    esTrapecio: geo.esTrapecio,
+  };
+}
+
 function calcular() {
   const L = parseFloat(document.getElementById("largo").value) || 7.10;
   const anchoIzq = parseFloat(document.getElementById("anchoA").value) || 3.30;
@@ -705,7 +768,6 @@ function calcular() {
   else espesorRec = 150;
 
   const dif = calcularCaudalYDifusores();
-
   const velMin = 1.5, velMax = 3.5;
   let alertaVel = "";
   if (dif.velDif < velMin) alertaVel = "⚠️ Velocidad baja: riesgo de estratificación.";
@@ -779,48 +841,257 @@ function calcular() {
 }
 
 // ============================================
+//  MINI-MAPA 2D (arrastrar puertas y difusores)
+// ============================================
+let minimapArrastre = null;
+
+function dibujarMinimapa() {
+  const canvas = document.getElementById("minimap");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  const W = canvas.width, Hc = canvas.height;
+
+  const L = parseFloat(document.getElementById("largo").value) || 7.10;
+  const A = parseFloat(document.getElementById("anchoA").value) || 3.30;
+  const B = parseFloat(document.getElementById("anchoB").value) || 1.80;
+  const geo = getPoligonoPlanta(L, A, B);
+
+  // Fondo
+  ctx.fillStyle = "#0b1120";
+  ctx.fillRect(0, 0, W, Hc);
+
+  // Mapeo mundo (x: -L/2..L/2, z: -maxW/2..maxW/2) → canvas con margen
+  const maxW = Math.max(A, B);
+  const margin = 20;
+  const scale = Math.min((W - margin * 2) / L, (Hc - margin * 2) / maxW);
+  const offX = W / 2;
+  const offY = Hc / 2;
+
+  const toCanvas = (x, z) => [offX + x * scale, offY + z * scale];
+  const toWorld = (cx, cy) => [(cx - offX) / scale, (cy - offY) / scale];
+
+  // Polígono
+  ctx.beginPath();
+  geo.vertices.forEach(([x, z], i) => {
+    const [cx, cy] = toCanvas(x, z);
+    if (i === 0) ctx.moveTo(cx, cy);
+    else ctx.lineTo(cx, cy);
+  });
+  ctx.closePath();
+  ctx.fillStyle = "rgba(56, 189, 248, 0.12)";
+  ctx.fill();
+  ctx.strokeStyle = "#38bdf8";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Puertas (paredes izq x=-L/2 y der x=+L/2)
+  const drawPuerta = (x, z, color = "#f59e0b") => {
+    const [cx, cy] = toCanvas(x, z);
+    ctx.beginPath();
+    ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = "#0b1120";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = "#0b1120";
+    ctx.font = "bold 10px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("P", cx, cy);
+  };
+
+  drawPuerta(-L / 2, clamp(estado.puertaIzq.z, -A / 2 + 0.3, A / 2 - 0.3));
+  drawPuerta(L / 2, clamp(estado.puertaDer.z, -B / 2 + 0.3, B / 2 - 0.3));
+
+  // Difusores
+  const numActivos = clamp(parseInt(document.getElementById("numDifusores").value) || 1, 1, 4);
+  for (let i = 0; i < numActivos; i++) {
+    const pos = estado.difusores[i];
+    const x = clamp(pos.x, -L / 2 + 0.3, L / 2 - 0.3);
+    const z = clamp(pos.z, -maxW / 2 + 0.3, maxW / 2 - 0.3);
+    if (!puntoDentroPoligono(x, z, geo.vertices)) continue;
+    const [cx, cy] = toCanvas(x, z);
+    ctx.beginPath();
+    ctx.arc(cx, cy, 9, 0, Math.PI * 2);
+    ctx.fillStyle = "#a855f7";
+    ctx.fill();
+    ctx.strokeStyle = "#0b1120";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 10px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(String(i + 1), cx, cy);
+  }
+
+  // Leyenda
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "10px sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(`L=${L.toFixed(1)}m  A=${A.toFixed(1)}m  B=${B.toFixed(1)}m`, 8, Hc - 8);
+}
+
+// Convertir evento de mouse a coordenadas de mundo
+function eventoAMundo(ev) {
+  const canvas = document.getElementById("minimap");
+  const rect = canvas.getBoundingClientRect();
+  const cx = (ev.clientX - rect.left) * (canvas.width / rect.width);
+  const cy = (ev.clientY - rect.top) * (canvas.height / rect.height);
+
+  const L = parseFloat(document.getElementById("largo").value) || 7.10;
+  const A = parseFloat(document.getElementById("anchoA").value) || 3.30;
+  const B = parseFloat(document.getElementById("anchoB").value) || 1.80;
+  const maxW = Math.max(A, B);
+  const W = canvas.width, Hc = canvas.height;
+  const margin = 20;
+  const scale = Math.min((W - margin * 2) / L, (Hc - margin * 2) / maxW);
+  const offX = W / 2, offY = Hc / 2;
+
+  return [(cx - offX) / scale, (cy - offY) / scale];
+}
+
+function buscarElementoCercano(wx, wz) {
+  const L = parseFloat(document.getElementById("largo").value) || 7.10;
+  const A = parseFloat(document.getElementById("anchoA").value) || 3.30;
+  const B = parseFloat(document.getElementById("anchoB").value) || 1.80;
+  const maxW = Math.max(A, B);
+  const radio = Math.max(L, maxW) * 0.06;
+
+  // Puerta izq
+  const dist = (x1, z1, x2, z2) => Math.hypot(x1 - x2, z1 - z2);
+  let best = null, bestD = radio;
+
+  // Puerta izq (x = -L/2)
+  let d = dist(wx, wz, -L / 2, estado.puertaIzq.z);
+  if (d < bestD) { bestD = d; best = { tipo: "puertaIzq" }; }
+
+  // Puerta der (x = +L/2)
+  d = dist(wx, wz, L / 2, estado.puertaDer.z);
+  if (d < bestD) { bestD = d; best = { tipo: "puertaDer" }; }
+
+  // Difusores
+  const numActivos = clamp(parseInt(document.getElementById("numDifusores").value) || 1, 1, 4);
+  for (let i = 0; i < numActivos; i++) {
+    const p = estado.difusores[i];
+    d = dist(wx, wz, p.x, p.z);
+    if (d < bestD) { bestD = d; best = { tipo: "difusor", index: i }; }
+  }
+
+  return best;
+}
+
+function bindMinimap() {
+  const canvas = document.getElementById("minimap");
+  if (!canvas) return;
+
+  canvas.addEventListener("mousedown", (ev) => {
+    const [wx, wz] = eventoAMundo(ev);
+    const target = buscarElementoCercano(wx, wz);
+    if (target) {
+      minimapArrastre = target;
+      moverElemento(target, wx, wz);
+    }
+  });
+
+  canvas.addEventListener("mousemove", (ev) => {
+    if (!minimapArrastre) return;
+    const [wx, wz] = eventoAMundo(ev);
+    moverElemento(minimapArrastre, wx, wz);
+  });
+
+  window.addEventListener("mouseup", () => {
+    minimapArrastre = null;
+  });
+}
+
+function moverElemento(target, wx, wz) {
+  const L = parseFloat(document.getElementById("largo").value) || 7.10;
+  const A = parseFloat(document.getElementById("anchoA").value) || 3.30;
+  const B = parseFloat(document.getElementById("anchoB").value) || 1.80;
+
+  if (target.tipo === "puertaIzq") {
+    const z = clamp(wz, -A / 2 + 0.3, A / 2 - 0.3);
+    estado.puertaIzq.z = z;
+    document.getElementById("puertaIzqZ").value = z.toFixed(2);
+    document.getElementById("puertaIzqX").value = (-L / 2).toFixed(2);
+  } else if (target.tipo === "puertaDer") {
+    const z = clamp(wz, -B / 2 + 0.3, B / 2 - 0.3);
+    estado.puertaDer.z = z;
+    document.getElementById("puertaDerZ").value = z.toFixed(2);
+    document.getElementById("puertaDerX").value = (L / 2).toFixed(2);
+  } else if (target.tipo === "difusor") {
+    const i = target.index;
+    const maxW = Math.max(A, B);
+    const x = clamp(wx, -L / 2 + 0.4, L / 2 - 0.4);
+    const z = clamp(wz, -maxW / 2 + 0.3, maxW / 2 - 0.3);
+    estado.difusores[i].x = x;
+    estado.difusores[i].z = z;
+    document.getElementById(`dif${i+1}X`).value = x.toFixed(2);
+    document.getElementById(`dif${i+1}Z`).value = z.toFixed(2);
+  }
+
+  const Lc = parseFloat(document.getElementById("largo").value) || 7.10;
+  const Ac = parseFloat(document.getElementById("anchoA").value) || 3.30;
+  const Bc = parseFloat(document.getElementById("anchoB").value) || 1.80;
+  const Hc = parseFloat(document.getElementById("alto").value) || 2.10;
+  construirCuarto(Lc, Ac, Bc, Hc);
+  calcular();
+  dibujarMinimapa();
+}
+
+// ============================================
 //  EVENTOS
 // ============================================
 function bindInputs() {
   ["largo", "anchoA", "anchoB", "alto"].forEach(id => {
     document.getElementById(id).addEventListener("input", () => {
+      leerEstadoDesdeInputs();
       const L = parseFloat(document.getElementById("largo").value) || 7.10;
       const A = parseFloat(document.getElementById("anchoA").value) || 3.30;
       const B = parseFloat(document.getElementById("anchoB").value) || 1.80;
       const H = parseFloat(document.getElementById("alto").value) || 2.10;
       construirCuarto(L, A, B, H);
       calcular();
+      dibujarMinimapa();
     });
   });
 
   const otros = [
+    "puertaIzqX", "puertaIzqZ", "puertaDerX", "puertaDerZ",
+    "dif1X", "dif1Z", "dif2X", "dif2Z", "dif3X", "dif3Z", "dif4X", "dif4Z",
+    "numDifusores", "tipoDifusor", "velDifusor", "deltaTaire",
     "tint", "text", "hr", "aislamiento", "espesor", "producto",
     "masa", "personas", "luces", "potluz", "motores", "seguridad",
-    "tipoDifusor", "velDifusor", "deltaTaire", "numDifusores",
   ];
   otros.forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
     el.addEventListener("input", () => {
+      leerEstadoDesdeInputs();
+      const L = parseFloat(document.getElementById("largo").value) || 7.10;
+      const A = parseFloat(document.getElementById("anchoA").value) || 3.30;
+      const B = parseFloat(document.getElementById("anchoB").value) || 1.80;
+      const H = parseFloat(document.getElementById("alto").value) || 2.10;
+      construirCuarto(L, A, B, H);
       calcular();
-      if (id === "tipoDifusor") {
-        const L = parseFloat(document.getElementById("largo").value) || 7.10;
-        const A = parseFloat(document.getElementById("anchoA").value) || 3.30;
-        const B = parseFloat(document.getElementById("anchoB").value) || 1.80;
-        const H = parseFloat(document.getElementById("alto").value) || 2.10;
-        construirCuarto(L, A, B, H);
-      }
+      dibujarMinimapa();
     });
   });
 
   document.getElementById("btnCalcular").addEventListener("click", () => {
+    leerEstadoDesdeInputs();
     const L = parseFloat(document.getElementById("largo").value) || 7.10;
     const A = parseFloat(document.getElementById("anchoA").value) || 3.30;
     const B = parseFloat(document.getElementById("anchoB").value) || 1.80;
     const H = parseFloat(document.getElementById("alto").value) || 2.10;
     construirCuarto(L, A, B, H);
     calcular();
+    dibujarMinimapa();
   });
+
+  bindMinimap();
 }
 
 // ============================================
@@ -829,4 +1100,6 @@ function bindInputs() {
 window.addEventListener("DOMContentLoaded", () => {
   init3D();
   bindInputs();
+  leerEstadoDesdeInputs();
+  dibujarMinimapa();
 });
