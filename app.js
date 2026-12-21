@@ -8,7 +8,7 @@ const CALOR_PERSONA = 270;
 const CFM_A_W = 0.33;
 
 // ============================================
-//  TERMODINÁMICA
+//  UTILIDADES
 // ============================================
 function psat(T) { return 0.61078 * Math.exp((17.27 * T) / (T + 237.3)); }
 function humedadAbs(T, HR) {
@@ -20,59 +20,55 @@ function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
 function dist2D(a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1]); }
 
 // ============================================
-//  MODELO: 4 PAREDES INDEPENDIENTES
-//  Cada pared tiene sus propios vértices A y B.
-//  El contorno del cuarto se arma con esas 4 aristas.
+//  MODELO DE CUARTO: medidas maestras + ajustes por pared
+//  Paredes:
+//   0 = inferior (recta o inclinada)
+//   1 = derecha
+//   2 = superior (inclinada o recta)
+//   3 = izquierda
 // ============================================
 const estado = {
-  paredes: [
-    // P1: inferior (V1 → V2)
-    { a: [-3.55, -1.65], b: [ 3.55, -1.65] },
-    // P2: derecha   (V2 → V3)
-    { a: [ 3.55, -1.65], b: [ 3.55,  1.65] },
-    // P3: superior  (V3 → V4)
-    { a: [ 3.55,  1.65], b: [-3.55,  1.65] },
-    // P4: izquierda (V4 → V1)
-    { a: [-3.55,  1.65], b: [-3.55, -1.65] },
-  ],
+  L: 7.10,
+  A: 3.30,
+  B: 1.80,
+  // Ajustes individuales por pared (desplazamientos extra)
+  ajuste: {
+    superior: {  inclinacion: 0, desplazamiento: 0 },
+    inferior: {  inclinacion: 0, desplazamiento: 0 },
+    izquierda: { desplazamiento: 0 },
+    derecha:   { desplazamiento: 0 },
+  },
   puertaIzq: { z: 0 },
   puertaDer: { z: 0 },
   difusores: [
-    { x: -2.0, z: 0.5 },
-    { x:  2.0, z: -0.2 },
+    { x: -1.5, z: 0 },
+    { x:  1.5, z: 0 },
     { x: 0, z: 0 },
     { x: 0, z: 0 },
   ],
   zoomMinimap: 1.0,
 };
 
-// Devuelve los 4 puntos que forman el contorno actual
-// (un punto por esquina, tomando la pared correspondiente)
-function getVerticesContorno() {
-  return [
-    estado.paredes[0].a, // V1
-    estado.paredes[0].b, // V2
-    estado.paredes[1].b, // V3
-    estado.paredes[2].b, // V4
-  ];
+// Devuelve los 4 vértices maestros a partir de L, A, B y ajustes por pared
+function getVerticesMaestros() {
+  const L = estado.L;
+  const A = estado.A + estado.ajuste.izquierda.desplazamiento * 2;
+  const B = estado.B + estado.ajuste.derecha.desplazamiento * 2;
+  const incSup = estado.ajuste.superior.inclinacion;
+  const desSup = estado.ajuste.superior.desplazamiento;
+  const incInf = estado.ajuste.inferior.inclinacion;
+  const desInf = estado.ajuste.inferior.desplazamiento;
+
+  // Vértices base (centrados)
+  const v1 = [-L / 2, -A / 2 + incInf * 0.5 + desInf];
+  const v2 = [ L / 2, -B / 2 + incInf * 0.5 + desInf];
+  const v3 = [ L / 2,  B / 2 + incSup * 0.5 + desSup];
+  const v4 = [-L / 2,  A / 2 + incSup * 0.5 + desSup];
+
+  return [v1, v2, v3, v4];
 }
 
-// Igual que antes, pero ahora los vertices del contorno pueden no coincidir
-// exactamente con los extremos de cada pared si el usuario separó alguna.
-function getVerticesActuales() {
-  return getVerticesContorno();
-}
-
-// Actualiza los inputs V1..V4 a partir del contorno
-function setVerticesInputs(verts) {
-  const ids = ["v1", "v2", "v3", "v4"];
-  verts.forEach(([x, z], i) => {
-    const elX = document.getElementById(`${ids[i]}x`);
-    const elZ = document.getElementById(`${ids[i]}z`);
-    if (elX) elX.value = x.toFixed(2);
-    if (elZ) elZ.value = z.toFixed(2);
-  });
-}
+function setVerticesInputs() { /* no hay inputs V1..V4 en este modo */ }
 
 function geometriaPoligono(verts) {
   let area = 0, perimetro = 0;
@@ -204,9 +200,66 @@ function animate() {
 }
 
 // ============================================
+//  PANEL DINÁMICO POR PARED
+// ============================================
+function renderPanelPared() {
+  const sel = document.getElementById("paredSelect").value;
+  const cont = document.getElementById("panelPared");
+  if (!cont) return;
+
+  if (sel === "superior") {
+    cont.innerHTML = `
+      <div class="row"><label>Inclinación (ΔZ)</label><input type="number" id="ajSupInc" value="${estado.ajuste.superior.inclinacion.toFixed(2)}" step="0.05" /></div>
+      <div class="row"><label>Desplazamiento Z</label><input type="number" id="ajSupDes" value="${estado.ajuste.superior.desplazamiento.toFixed(2)}" step="0.05" /></div>
+    `;
+    document.getElementById("ajSupInc").addEventListener("input", e => {
+      estado.ajuste.superior.inclinacion = parseFloat(e.target.value) || 0;
+      reconstruirTodo();
+    });
+    document.getElementById("ajSupDes").addEventListener("input", e => {
+      estado.ajuste.superior.desplazamiento = parseFloat(e.target.value) || 0;
+      reconstruirTodo();
+    });
+  } else if (sel === "inferior") {
+    cont.innerHTML = `
+      <div class="row"><label>Inclinación (ΔZ)</label><input type="number" id="ajInfInc" value="${estado.ajuste.inferior.inclinacion.toFixed(2)}" step="0.05" /></div>
+      <div class="row"><label>Desplazamiento Z</label><input type="number" id="ajInfDes" value="${estado.ajuste.inferior.desplazamiento.toFixed(2)}" step="0.05" /></div>
+    `;
+    document.getElementById("ajInfInc").addEventListener("input", e => {
+      estado.ajuste.inferior.inclinacion = parseFloat(e.target.value) || 0;
+      reconstruirTodo();
+    });
+    document.getElementById("ajInfDes").addEventListener("input", e => {
+      estado.ajuste.inferior.desplazamiento = parseFloat(e.target.value) || 0;
+      reconstruirTodo();
+    });
+  } else if (sel === "izquierda") {
+    cont.innerHTML = `
+      <div class="row"><label>Desplazamiento lateral</label><input type="number" id="ajIzqDes" value="${estado.ajuste.izquierda.desplazamiento.toFixed(2)}" step="0.05" /></div>
+    `;
+    document.getElementById("ajIzqDes").addEventListener("input", e => {
+      estado.ajuste.izquierda.desplazamiento = parseFloat(e.target.value) || 0;
+      reconstruirTodo();
+    });
+  } else if (sel === "derecha") {
+    cont.innerHTML = `
+      <div class="row"><label>Desplazamiento lateral</label><input type="number" id="ajDerDes" value="${estado.ajuste.derecha.desplazamiento.toFixed(2)}" step="0.05" /></div>
+    `;
+    document.getElementById("ajDerDes").addEventListener("input", e => {
+      estado.ajuste.derecha.desplazamiento = parseFloat(e.target.value) || 0;
+      reconstruirTodo();
+    });
+  }
+}
+
+// ============================================
 //  LEER ESTADO
 // ============================================
 function leerEstadoDesdeInputs() {
+  estado.L = parseFloat(document.getElementById("largo").value) || 7.10;
+  estado.A = parseFloat(document.getElementById("anchoA").value) || 3.30;
+  estado.B = parseFloat(document.getElementById("anchoB").value) || 1.80;
+
   estado.puertaIzq.z = parseFloat(document.getElementById("puertaIzqZ").value) || 0;
   estado.puertaDer.z = parseFloat(document.getElementById("puertaDerZ").value) || 0;
   for (let i = 0; i < 4; i++) {
@@ -216,10 +269,10 @@ function leerEstadoDesdeInputs() {
 }
 
 // ============================================
-//  RECONSTRUIR TODO
+//  RECONSTRUIR
 // ============================================
 function reconstruirTodo() {
-  const verts = getVerticesActuales();
+  const verts = getVerticesMaestros();
   const H = parseFloat(document.getElementById("alto").value) || 2.10;
   construirCuarto(verts, H);
   calcular(verts, H);
@@ -234,11 +287,11 @@ function actualizarTags(verts, H) {
   document.getElementById("tagWB").textContent = `B: ${g.anchoDer.toFixed(2)} m`;
   document.getElementById("tagH").textContent = `H: ${H.toFixed(2)} m`;
   document.getElementById("shapeBadge").textContent =
-    g.esRect ? "Rectangular" : "Polígono libre (4 paredes)";
+    g.esRect ? "Rectangular" : "Trapecio / polígono";
 }
 
 // ============================================
-//  CONSTRUIR CUARTO 3D (sin sombreado)
+//  CONSTRUIR CUARTO 3D
 // ============================================
 function construirCuarto(verts, H) {
   if (cuartoGroup) {
@@ -266,9 +319,7 @@ function construirCuarto(verts, H) {
 
   const piso = new THREE.Mesh(
     new THREE.ShapeGeometry(shape),
-    new THREE.MeshBasicMaterial({
-      color: 0x1e293b, side: THREE.DoubleSide, transparent: true, opacity: 0.85,
-    })
+    new THREE.MeshBasicMaterial({ color: 0x1e293b, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
   );
   piso.rotation.x = -Math.PI / 2;
   piso.position.y = 0.01;
@@ -276,16 +327,13 @@ function construirCuarto(verts, H) {
 
   const techo = new THREE.Mesh(
     new THREE.ShapeGeometry(shape),
-    new THREE.MeshBasicMaterial({
-      color: 0x0ea5e9, transparent: true, opacity: 0.10,
-      side: THREE.DoubleSide, depthWrite: false,
-    })
+    new THREE.MeshBasicMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.10, side: THREE.DoubleSide, depthWrite: false })
   );
   techo.rotation.x = -Math.PI / 2;
   techo.position.y = H;
   cuartoGroup.add(techo);
 
-  agregarAristasDeParedes(vertsCentrados, H);
+  agregarAristasLimpias(vertsCentrados, H);
   agregarPuertas(vertsCentrados, H);
   agregarDifusores(verts, vertsCentrados, H);
   cuartoGroup.add(crearParticulasFrio(vertsCentrados, H));
@@ -303,22 +351,16 @@ function construirCuarto(verts, H) {
   controls.minDistance = size * 0.8;
 }
 
-// Dibuja aristas usando la definición real de cada pared (no el contorno cerrado).
-// Así, si una pared se separó, se dibuja en su propia posición y las demás quedan igual.
-function agregarAristasDeParedes(vertsCentrados, H) {
-  const cx = geometriaPoligono(getVerticesActuales()).centroide[0];
-  const cz = geometriaPoligono(getVerticesActuales()).centroide[1];
-
+function agregarAristasLimpias(vertsCentrados, H) {
   const points = [];
-  estado.paredes.forEach((pared) => {
-    const a = [pared.a[0] - cx, pared.a[1] - cz];
-    const b = [pared.b[0] - cx, pared.b[1] - cz];
-    points.push(new THREE.Vector3(a[0], 0.02, a[1]), new THREE.Vector3(b[0], 0.02, b[1]));
-    points.push(new THREE.Vector3(a[0], H, a[1]), new THREE.Vector3(b[0], H, b[1]));
-    points.push(new THREE.Vector3(a[0], 0.02, a[1]), new THREE.Vector3(a[0], H, a[1]));
-    points.push(new THREE.Vector3(b[0], 0.02, b[1]), new THREE.Vector3(b[0], H, b[1]));
-  });
-
+  const n = vertsCentrados.length;
+  for (let i = 0; i < n; i++) {
+    const [x1, z1] = vertsCentrados[i];
+    const [x2, z2] = vertsCentrados[(i + 1) % n];
+    points.push(new THREE.Vector3(x1, 0.02, z1), new THREE.Vector3(x2, 0.02, z2));
+    points.push(new THREE.Vector3(x1, H, z1), new THREE.Vector3(x2, H, z2));
+    points.push(new THREE.Vector3(x1, 0.02, z1), new THREE.Vector3(x1, H, z1));
+  }
   const geoLine = new THREE.BufferGeometry().setFromPoints(points);
   cuartoGroup.add(new THREE.LineSegments(geoLine, new THREE.LineBasicMaterial({ color: 0x38bdf8 })));
 }
@@ -327,15 +369,13 @@ function agregarPuertas(vertsCentrados, H) {
   const puertaMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
   const pH = Math.min(H * 0.78, 2.0);
 
-  // Puerta izq en pared P4 (izquierda): a→b
-  // Puerta der en pared P2 (derecha):   a→b
-  function ponerPuerta(paredIdx, zInput) {
-    const pared = estado.paredes[paredIdx];
-    const a = pared.a, b = pared.b;
+  function ponerPuerta(idxA, idxB, zInput) {
+    const a = vertsCentrados[idxA];
+    const b = vertsCentrados[idxB];
+    const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
     const dx = b[0] - a[0], dz = b[1] - a[1];
     const len = Math.hypot(dx, dz) || 1e-6;
     const ux = dx / len, uz = dz / len;
-    const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
     const off = clamp(zInput, -len / 2 + 0.4, len / 2 - 0.4);
     const px = mx + ux * off;
     const pz = mz + uz * off;
@@ -347,9 +387,8 @@ function agregarPuertas(vertsCentrados, H) {
     cuartoGroup.add(puerta);
   }
 
-  // P2 = derecha, P4 = izquierda
-  ponerPuerta(1, estado.puertaDer.z);
-  ponerPuerta(3, estado.puertaIzq.z);
+  ponerPuerta(3, 0, estado.puertaIzq.z); // izquierda
+  ponerPuerta(1, 2, estado.puertaDer.z); // derecha
 }
 
 function agregarDifusores(vertsOriginales, vertsCentrados, H) {
@@ -625,8 +664,8 @@ function calcular(verts, H) {
   const r = document.getElementById("resultados");
   r.innerHTML = `
     <h2>📊 Resultados</h2>
-    <div class="section-title">Geometría (polígono libre)</div>
-    <div class="result-item"><span>Forma</span><span>${g.esRect ? "Rectangular" : "Polígono 4 paredes"}</span></div>
+    <div class="section-title">Geometría</div>
+    <div class="result-item"><span>Forma</span><span>${g.esRect ? "Rectangular" : "Trapecio / polígono"}</span></div>
     <div class="result-item"><span>Área en planta</span><span>${area.toFixed(2)} m²</span></div>
     <div class="result-item"><span>Perímetro</span><span>${perimetro.toFixed(2)} m</span></div>
     <div class="result-item"><span>Volumen</span><span>${volumen.toFixed(1)} m³</span></div>
@@ -677,12 +716,13 @@ function calcular(verts, H) {
 }
 
 // ============================================
-//  MINI-MAPA: dibuja CADA PARED con sus propios puntos
+//  MINI-MAPA (arrastre por pared respetando las demás)
 // ============================================
 let arrastre = null;
+let ultimoMouseMundo = null;
 
 function getTransformMinimap(canvas) {
-  const verts = getVerticesActuales();
+  const verts = getVerticesMaestros();
   const g = geometriaPoligono(verts);
   const { minX, maxX, minZ, maxZ } = g.bbox;
   const W = canvas.width, Hc = canvas.height;
@@ -710,7 +750,7 @@ function dibujarMinimapa() {
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
   const W = canvas.width, Hc = canvas.height;
-  const verts = getVerticesActuales();
+  const verts = getVerticesMaestros();
   const g = geometriaPoligono(verts);
   const tr = getTransformMinimap(canvas);
 
@@ -726,7 +766,6 @@ function dibujarMinimapa() {
     ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, Hc); ctx.stroke();
   }
 
-  // Relleno del contorno (para visualizar el interior)
   ctx.beginPath();
   verts.forEach(([x, z], i) => {
     const [cx, cy] = mundoACanvas(x, z, tr);
@@ -734,45 +773,48 @@ function dibujarMinimapa() {
     else ctx.lineTo(cx, cy);
   });
   ctx.closePath();
-  ctx.fillStyle = "rgba(56, 189, 248, 0.10)";
+  ctx.fillStyle = "rgba(56, 189, 248, 0.12)";
   ctx.fill();
+  ctx.strokeStyle = "#38bdf8";
+  ctx.lineWidth = 2;
+  ctx.stroke();
 
-  // Dibujar cada pared por separado (así si una se separa, las demás siguen quietas)
-  estado.paredes.forEach((pared, idx) => {
-    const [ax, ay] = mundoACanvas(pared.a[0], pared.a[1], tr);
-    const [bx, by] = mundoACanvas(pared.b[0], pared.b[1], tr);
-    ctx.beginPath();
-    ctx.moveTo(ax, ay);
-    ctx.lineTo(bx, by);
-    ctx.strokeStyle = idx === 2 ? "#a855f7" : (idx === 3 || idx === 1 ? "#22c55e" : "#38bdf8");
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-
-    // Puntos extremos de esta pared (específicos de la pared)
-    [[pared.a, "#38bdf8"], [pared.b, "#38bdf8"]].forEach(([pt, color]) => {
-      const [px, py] = mundoACanvas(pt[0], pt[1], tr);
-      ctx.beginPath();
-      ctx.arc(px, py, 5, 0, Math.PI * 2);
-      ctx.fillStyle = color;
-      ctx.fill();
-      ctx.strokeStyle = "#0b1120"; ctx.lineWidth = 1.5; ctx.stroke();
-    });
-
-    // Tirador en el punto medio de la pared
-    const mx = (pared.a[0] + pared.b[0]) / 2;
-    const mz = (pared.a[1] + pared.b[1]) / 2;
-    const [cx, cy] = mundoACanvas(mx, mz, tr);
+  // Puntos de esquina (solo referencia, no arrastran más de lo que controla el modelo)
+  verts.forEach(([x, z], i) => {
+    const [cx, cy] = mundoACanvas(x, z, tr);
     ctx.beginPath();
     ctx.arc(cx, cy, 6, 0, Math.PI * 2);
-    ctx.fillStyle = "#22c55e";
+    ctx.fillStyle = "#38bdf8";
     ctx.fill();
     ctx.strokeStyle = "#0b1120"; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = "#0b1120"; ctx.font = "bold 9px sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(`V${i + 1}`, cx, cy);
   });
 
-  // Puertas (sobre paredes P4 y P2)
-  function drawPuertaPared(paredIdx, zParam, label) {
-    const pared = estado.paredes[paredIdx];
-    const a = pared.a, b = pared.b;
+  // Tiradores por pared (punto medio)
+  const paredes = [
+    { a: verts[0], b: verts[1], color: "#38bdf8", tipo: "inferior" },
+    { a: verts[1], b: verts[2], color: "#22c55e", tipo: "derecha" },
+    { a: verts[2], b: verts[3], color: "#a855f7", tipo: "superior" },
+    { a: verts[3], b: verts[0], color: "#22c55e", tipo: "izquierda" },
+  ];
+  paredes.forEach(({ a, b, color, tipo }) => {
+    const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+    const [cx, cy] = mundoACanvas(mx, mz, tr);
+    ctx.beginPath();
+    ctx.arc(cx, cy, 7, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = "#0b1120"; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = "#0b1120"; ctx.font = "bold 9px sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(tipo[0].toUpperCase(), cx, cy);
+  });
+
+  // Puertas
+  function drawPuerta(idxA, idxB, zParam, label) {
+    const a = verts[idxA], b = verts[idxB];
     const dx = b[0] - a[0], dz = b[1] - a[1];
     const len = Math.hypot(dx, dz) || 1e-6;
     const ux = dx / len, uz = dz / len;
@@ -788,8 +830,8 @@ function dibujarMinimapa() {
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText(label, cx, cy);
   }
-  drawPuertaPared(3, estado.puertaIzq.z, "PI");
-  drawPuertaPared(1, estado.puertaDer.z, "PD");
+  drawPuerta(3, 0, estado.puertaIzq.z, "PI");
+  drawPuerta(1, 2, estado.puertaDer.z, "PD");
 
   // Difusores
   const numActivos = clamp(parseInt(document.getElementById("numDifusores").value) || 1, 1, 4);
@@ -822,33 +864,29 @@ function eventoAMundo(ev) {
 }
 
 function buscarCercano(wx, wz) {
+  const verts = getVerticesMaestros();
   const canvas = document.getElementById("minimap");
   const tr = getTransformMinimap(canvas);
   const radio = 12 / tr.scale;
 
   let best = null, bestD = radio;
 
-  // 1) Extremos de cada pared (índice de pared + extremo a/b)
-  estado.paredes.forEach((pared, i) => {
-    ["a", "b"].forEach((ext) => {
-      const pt = pared[ext];
-      const d = dist2D([wx, wz], pt);
-      if (d < bestD) { bestD = d; best = { tipo: "extremo", pared: i, ext }; }
-    });
-  });
-
-  // 2) Tirador del punto medio de cada pared
-  estado.paredes.forEach((pared, i) => {
-    const mx = (pared.a[0] + pared.b[0]) / 2;
-    const mz = (pared.a[1] + pared.b[1]) / 2;
+  // Tiradores de pared (por punto medio)
+  const paredes = [
+    { a: verts[0], b: verts[1], tipo: "inferior" },
+    { a: verts[1], b: verts[2], tipo: "derecha" },
+    { a: verts[2], b: verts[3], tipo: "superior" },
+    { a: verts[3], b: verts[0], tipo: "izquierda" },
+  ];
+  paredes.forEach(({ a, b, tipo }) => {
+    const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
     const d = dist2D([wx, wz], [mx, mz]);
-    if (d < bestD) { bestD = d; best = { tipo: "pared", index: i }; }
+    if (d < bestD) { bestD = d; best = { tipo: "pared", pared: tipo }; }
   });
 
-  // 3) Puertas
-  function distPuerta(paredIdx, zParam) {
-    const pared = estado.paredes[paredIdx];
-    const a = pared.a, b = pared.b;
+  // Puertas
+  function distPuerta(idxA, idxB, zParam) {
+    const a = verts[idxA], b = verts[idxB];
     const dx = b[0] - a[0], dz = b[1] - a[1];
     const len = Math.hypot(dx, dz) || 1e-6;
     const ux = dx / len, uz = dz / len;
@@ -857,12 +895,12 @@ function buscarCercano(wx, wz) {
     const pz = (a[1] + b[1]) / 2 + uz * off;
     return dist2D([wx, wz], [px, pz]);
   }
-  let d = distPuerta(3, estado.puertaIzq.z);
+  let d = distPuerta(3, 0, estado.puertaIzq.z);
   if (d < bestD) { bestD = d; best = { tipo: "puertaIzq" }; }
-  d = distPuerta(1, estado.puertaDer.z);
+  d = distPuerta(1, 2, estado.puertaDer.z);
   if (d < bestD) { bestD = d; best = { tipo: "puertaDer" }; }
 
-  // 4) Difusores
+  // Difusores
   const numActivos = clamp(parseInt(document.getElementById("numDifusores").value) || 1, 1, 4);
   for (let i = 0; i < numActivos; i++) {
     const p = estado.difusores[i];
@@ -872,43 +910,27 @@ function buscarCercano(wx, wz) {
   return best;
 }
 
-// Mover SOLO los 2 puntos de una pared (independiente)
-function moverParedSola(idxPared, wx, wz, deltaMouse) {
-  const pared = estado.paredes[idxPared];
-  const a = pared.a, b = pared.b;
-
-  // Dirección actual de la pared
-  const dx = b[0] - a[0];
-  const dz = b[1] - a[1];
-  const len = Math.hypot(dx, dz) || 1e-6;
-  const nx = -dz / len;
-  const nz = dx / len;
-
-  // Cuánto se movió el mouse en dirección normal
-  const desp = deltaMouse[0] * nx + deltaMouse[1] * nz;
-
-  // Trasladamos SOLO esta pared en su dirección normal
-  pared.a = [clamp(a[0] + nx * desp, -20, 20), clamp(a[1] + nz * desp, -20, 20)];
-  pared.b = [clamp(b[0] + nx * desp, -20, 20), clamp(b[1] + nz * desp, -20, 20)];
-}
-
-// Estado previo del mouse durante el arrastre
-let ultimoMouseMundo = null;
-
 function moverElemento(target, wx, wz) {
-  if (target.tipo === "extremo") {
-    // Mover SOLO un extremo de una pared (el otro extremo de esa pared se queda)
-    const pared = estado.paredes[target.pared];
-    pared[target.ext] = [clamp(wx, -20, 20), clamp(wz, -20, 20)];
-  } else if (target.tipo === "pared") {
-    // Mover pared completa por delta del mouse (proyección normal)
-    const deltaMouse = ultimoMouseMundo
-      ? [wx - ultimoMouseMundo[0], wz - ultimoMouseMundo[1]]
-      : [0, 0];
-    moverParedSola(target.index, wx, wz, deltaMouse);
+  const verts = getVerticesMaestros();
+
+  if (target.tipo === "pared") {
+    const delta = ultimoMouseMundo ? [wx - ultimoMouseMundo[0], wz - ultimoMouseMundo[1]] : [0, 0];
+
+    if (target.pared === "inferior") {
+      // Mover pared inferior: ajustamos desplazamiento Z (y opcionalmente inclinación si arrastra en X)
+      estado.ajuste.inferior.desplazamiento += delta[1];
+      estado.ajuste.inferior.inclinacion += delta[0] * 2;
+    } else if (target.pared === "superior") {
+      estado.ajuste.superior.desplazamiento += delta[1];
+      estado.ajuste.superior.inclinacion += delta[0] * 2;
+    } else if (target.pared === "izquierda") {
+      estado.ajuste.izquierda.desplazamiento += delta[0] / 2;
+    } else if (target.pared === "derecha") {
+      estado.ajuste.derecha.desplazamiento += delta[0] / 2;
+    }
+    renderPanelPared();
   } else if (target.tipo === "puertaIzq") {
-    const pared = estado.paredes[3];
-    const a = pared.a, b = pared.b;
+    const a = verts[3], b = verts[0];
     const dx = b[0] - a[0], dz = b[1] - a[1];
     const len = Math.hypot(dx, dz) || 1e-6;
     const ux = dx / len, uz = dz / len;
@@ -918,8 +940,7 @@ function moverElemento(target, wx, wz) {
     estado.puertaIzq.z = zVal;
     document.getElementById("puertaIzqZ").value = zVal.toFixed(2);
   } else if (target.tipo === "puertaDer") {
-    const pared = estado.paredes[1];
-    const a = pared.a, b = pared.b;
+    const a = verts[1], b = verts[2];
     const dx = b[0] - a[0], dz = b[1] - a[1];
     const len = Math.hypot(dx, dz) || 1e-6;
     const ux = dx / len, uz = dz / len;
@@ -930,7 +951,7 @@ function moverElemento(target, wx, wz) {
     document.getElementById("puertaDerZ").value = zVal.toFixed(2);
   } else if (target.tipo === "difusor") {
     const i = target.index;
-    const g = geometriaPoligono(getVerticesActuales());
+    const g = geometriaPoligono(verts);
     const x = clamp(wx, g.bbox.minX + 0.3, g.bbox.maxX - 0.3);
     const z = clamp(wz, g.bbox.minZ + 0.3, g.bbox.maxZ - 0.3);
     estado.difusores[i].x = x;
@@ -938,9 +959,6 @@ function moverElemento(target, wx, wz) {
     document.getElementById(`dif${i+1}X`).value = x.toFixed(2);
     document.getElementById(`dif${i+1}Z`).value = z.toFixed(2);
   }
-
-  // Sincronizar inputs V1..V4 con el contorno (opcional visual)
-  setVerticesInputs(getVerticesActuales());
 
   reconstruirTodo();
 }
@@ -986,27 +1004,17 @@ function bindMinimap() {
 }
 
 // ============================================
-//  EVENTOS GENERALES
+//  EVENTOS
 // ============================================
 function bindInputs() {
-  // Inputs V1..V4: al editar, reconstruyen las 4 paredes de forma conectada
-  ["v1x", "v1z", "v2x", "v2z", "v3x", "v3z", "v4x", "v4z"].forEach(id => {
+  ["largo", "anchoA", "anchoB"].forEach(id => {
     document.getElementById(id).addEventListener("input", () => {
-      const verts = [
-        [parseFloat(document.getElementById("v1x").value) || 0, parseFloat(document.getElementById("v1z").value) || 0],
-        [parseFloat(document.getElementById("v2x").value) || 0, parseFloat(document.getElementById("v2z").value) || 0],
-        [parseFloat(document.getElementById("v3x").value) || 0, parseFloat(document.getElementById("v3z").value) || 0],
-        [parseFloat(document.getElementById("v4x").value) || 0, parseFloat(document.getElementById("v4z").value) || 0],
-      ];
-      estado.paredes[0] = { a: verts[0], b: verts[1] };
-      estado.paredes[1] = { a: verts[1], b: verts[2] };
-      estado.paredes[2] = { a: verts[2], b: verts[3] };
-      estado.paredes[3] = { a: verts[3], b: verts[0] };
+      leerEstadoDesdeInputs();
       reconstruirTodo();
     });
   });
-
   document.getElementById("alto").addEventListener("input", reconstruirTodo);
+  document.getElementById("paredSelect").addEventListener("change", renderPanelPared);
 
   const otros = [
     "puertaIzqZ", "puertaDerZ",
@@ -1029,21 +1037,8 @@ function bindInputs() {
     reconstruirTodo();
   });
 
-  document.getElementById("btnResetForma").addEventListener("click", () => {
-    const L = 7.10, A = 3.30, B = 1.80;
-    const v1 = [-L / 2, -A / 2];
-    const v2 = [ L / 2, -B / 2];
-    const v3 = [ L / 2,  B / 2];
-    const v4 = [-L / 2,  A / 2];
-    estado.paredes[0] = { a: v1, b: v2 };
-    estado.paredes[1] = { a: v2, b: v3 };
-    estado.paredes[2] = { a: v3, b: v4 };
-    estado.paredes[3] = { a: v4, b: v1 };
-    setVerticesInputs([v1, v2, v3, v4]);
-    reconstruirTodo();
-  });
-
   bindMinimap();
+  renderPanelPared();
 }
 
 window.addEventListener("DOMContentLoaded", () => {
