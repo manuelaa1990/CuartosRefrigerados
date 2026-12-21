@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>🧊 Calculadora 3D - Cuartos Refrigerados (con difusor)</title>
+  <title>🧊 Calculadora 3D - Cuartos Refrigerados</title>
   <link rel="stylesheet" href="styles.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -11,34 +11,30 @@
 <body>
   <header>
     <h1>🧊 Calculadora 3D de Cuartos Refrigerados</h1>
-    <p>Geometría en L · ancho asimétrico · difusor dimensionado</p>
+    <p>Ancho asimétrico con cateto recto · difusor dimensionado</p>
   </header>
 
   <main class="layout">
-    <!-- FORMULARIO -->
     <aside class="panel">
       <h2>📐 Dimensiones del cuarto</h2>
-
       <div class="row">
-        <label>Largo (m)</label>
+        <label>Largo L (m)</label>
         <input type="number" id="largo" value="5" step="0.1" min="0.5" max="30" />
       </div>
       <div class="row">
-        <label>Ancho tramo A (m)</label>
+        <label>Ancho A (m)</label>
         <input type="number" id="anchoA" value="4" step="0.1" min="0.5" max="30" />
       </div>
       <div class="row">
-        <label>Ancho tramo B (m)</label>
-        <input type="number" id="anchoB" value="4" step="0.1" min="0.5" max="30" />
+        <label>Ancho B (m)</label>
+        <input type="number" id="anchoB" value="3" step="0.1" min="0.5" max="30" />
       </div>
-
       <p class="hint-small">
         💡 Si <b>A = B</b> → rectangular.<br>
-        Si <b>A ≠ B</b> → forma de <b>L</b> (ensanche).
+        Si <b>A ≠ B</b> → unión por <b>cateto recto</b> a lo largo de L.
       </p>
-
       <div class="row">
-        <label>Alto (m)</label>
+        <label>Alto H (m)</label>
         <input type="number" id="alto" value="2.5" step="0.1" min="0.5" max="10" />
       </div>
 
@@ -134,7 +130,6 @@
       <button id="btnCalcular">🔄 Recalcular</button>
     </aside>
 
-    <!-- VISOR 3D -->
     <section class="viewport">
       <div id="canvas3d"></div>
       <div class="overlay-info">
@@ -143,14 +138,13 @@
       <div class="dimension-tags">
         <span class="tag tag-l" id="tagL">L: 5.0 m</span>
         <span class="tag tag-wa" id="tagWA">A: 4.0 m</span>
-        <span class="tag tag-wb" id="tagWB">B: 4.0 m</span>
+        <span class="tag tag-wb" id="tagWB">B: 3.0 m</span>
         <span class="tag tag-h" id="tagH">H: 2.5 m</span>
       </div>
       <div class="shape-badge" id="shapeBadge">Rectangular</div>
       <div class="difusor-badge" id="difusorBadge">🌀 Difusor: —</div>
     </section>
 
-    <!-- RESULTADOS -->
     <aside class="panel results" id="resultados">
       <h2>📊 Resultados</h2>
       <p class="hint">Ingresa los datos para calcular.</p>
