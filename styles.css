@@ -187,3 +187,5 @@ button:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(56,189,2
 
 .lado-mini { color: var(--muted); font-size: .72rem; }
 .total .big small { font-size: .7em; font-weight: 600; color: var(--muted); }
+
+input:disabled, select:disabled { opacity: .45; cursor: not-allowed; }

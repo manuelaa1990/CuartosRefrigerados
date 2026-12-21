@@ -204,145 +204,20 @@ function agregarPuertas(pts, H) {
   });
 }
 
-/* ---------- difusores ---------- */
+/* ---------- difusores / evaporadores a escala ---------- */
 function agregarDifusores(pts, H) {
-  const tipo = document.getElementById("tipoDifusor")?.value || "bajoperfil";
-  const nPedidos = clamp(Math.round(num("numDifusores", 1, 1, 4)), 1, 4);
   const g = geometriaTermica();
   const [cx, cy] = g.centroide;
+  const equipos = equiposPlanta(g, H);
+  if (!equipos.length) return;
 
-  if (tipo === "piso") { agregarEvaporadorPiso(); return; }
-
-  for (let i = 0; i < nPedidos; i++) {
-    const pos = estado.difusores[i];
-    if (!puntoDentroPoligono(pos.x, pos.y, g.puntos)) continue;
-    const xc = pos.x - cx, yc = pos.y - cy;
-    if (tipo === "bajoperfil") agregarDifusorBajoPerfil(xc, yc, H);
-    else if (tipo === "biflujo") agregarDifusorBiflujo(xc, yc, H);
-    else if (tipo === "tobera") agregarDifusorTobera(xc, yc, H);
-  }
-}
-
-function agregarDifusorBajoPerfil(x, y, H) {
-  const grupo = new THREE.Group();
-  grupo.position.set(x, H - 0.09, y);
-  grupo.add(new THREE.Mesh(
-    new THREE.BoxGeometry(1.2, 0.16, 0.45),
-    new THREE.MeshBasicMaterial({ color: 0x1e40af })
-  ));
-  for (let i = 0; i < 4; i++) {
-    const lama = new THREE.Mesh(
-      new THREE.BoxGeometry(0.02, 0.02, 0.4),
-      new THREE.MeshBasicMaterial({ color: 0x94a3b8 })
-    );
-    lama.position.set(0.61, -0.05 + i * 0.035, 0);
-    grupo.add(lama);
-  }
-  for (let k = -1; k <= 1; k++) {
-    const cono = new THREE.Mesh(
-      new THREE.ConeGeometry(0.06, 0.32, 8),
-      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.6 })
-    );
-    cono.position.set(0.85, 0, k * 0.13);
-    cono.rotation.z = -Math.PI / 2;
-    grupo.add(cono);
-  }
-  cuartoGroup.add(grupo);
-}
-
-function agregarDifusorBiflujo(x, y, H) {
-  const grupo = new THREE.Group();
-  grupo.position.set(x, H - 0.1, y);
-  grupo.add(new THREE.Mesh(
-    new THREE.BoxGeometry(0.9, 0.2, 0.55),
-    new THREE.MeshBasicMaterial({ color: 0x7c3aed })
-  ));
-  for (let side = -1; side <= 1; side += 2) {
-    for (let i = 0; i < 3; i++) {
-      const lama = new THREE.Mesh(
-        new THREE.BoxGeometry(0.02, 0.025, 0.48),
-        new THREE.MeshBasicMaterial({ color: 0x94a3b8 })
-      );
-      lama.position.set(side * 0.46, -0.06 + i * 0.04, 0);
-      grupo.add(lama);
-    }
-    for (let k = -1; k <= 1; k++) {
-      const cono = new THREE.Mesh(
-        new THREE.ConeGeometry(0.055, 0.3, 8),
-        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.6 })
-      );
-      cono.position.set(side * 0.7, 0, k * 0.14);
-      cono.rotation.z = side > 0 ? -Math.PI / 2 : Math.PI / 2;
-      grupo.add(cono);
-    }
-  }
-  cuartoGroup.add(grupo);
-}
-
-function agregarDifusorTobera(x, y, H) {
-  const grupo = new THREE.Group();
-  grupo.position.set(x, H - 0.18, y);
-  grupo.add(new THREE.Mesh(
-    new THREE.CylinderGeometry(0.2, 0.28, 0.3, 16),
-    new THREE.MeshBasicMaterial({ color: 0x0ea5e9 })
-  ));
-  const cono = new THREE.Mesh(
-    new THREE.ConeGeometry(0.15, 0.4, 12, 1, true),
-    new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.35, side: THREE.DoubleSide })
-  );
-  cono.position.set(0.35, 0, 0);
-  cono.rotation.z = -Math.PI / 2;
-  grupo.add(cono);
-  cuartoGroup.add(grupo);
-}
-
-function agregarEvaporadorPiso() {
-  const grupo = new THREE.Group();
-  const evapW = 1.6, evapD = 0.7, evapH = 0.45;
-  const cuerpo = new THREE.Mesh(
-    new THREE.BoxGeometry(evapW, evapH, evapD),
-    new THREE.MeshBasicMaterial({ color: 0x1e40af })
-  );
-  cuerpo.position.set(0, evapH / 2, 0);
-  grupo.add(cuerpo);
-
-  const marco = new THREE.Mesh(
-    new THREE.BoxGeometry(evapW + 0.08, 0.05, evapD + 0.08),
-    new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
-  );
-  marco.position.set(0, evapH + 0.025, 0);
-  grupo.add(marco);
-
-  const radio = Math.min(evapD * 0.35, evapW * 0.18);
-  const offsetX = evapW * 0.25;
-  [-offsetX, offsetX].forEach((dx) => {
-    const anillo = new THREE.Mesh(
-      new THREE.TorusGeometry(radio, 0.025, 8, 24),
-      new THREE.MeshBasicMaterial({ color: 0x0ea5e9 })
-    );
-    anillo.rotation.x = Math.PI / 2;
-    anillo.position.set(dx, evapH + 0.06, 0);
-    grupo.add(anillo);
-    for (let i = 0; i < 4; i++) {
-      const aspa = new THREE.Mesh(
-        new THREE.BoxGeometry(radio * 1.6, 0.01, 0.06),
-        new THREE.MeshBasicMaterial({ color: 0x94a3b8 })
-      );
-      aspa.position.set(dx, evapH + 0.07, 0);
-      aspa.rotation.y = (Math.PI / 4) * i;
-      grupo.add(aspa);
-    }
-    for (let k = -1; k <= 1; k++) {
-      const cono = new THREE.Mesh(
-        new THREE.ConeGeometry(0.05, 0.28, 8),
-        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.65 })
-      );
-      cono.position.set(dx + k * 0.18, evapH + 0.35, 0);
-      grupo.add(cono);
-    }
+  const mats = crearMaterialesEquipo();
+  equipos.forEach((u) => {
+    const grupo = construirEquipo3D(u.eq, mats, true);
+    grupo.position.set(u.x - cx, u.bottomY, u.z - cy);
+    grupo.rotation.y = u.yaw;
+    cuartoGroup.add(grupo);
   });
-  grupo.position.set(0, 0.02, 0);
-  cuartoGroup.add(grupo);
 }
 
 /* ---------- etiquetas ---------- */

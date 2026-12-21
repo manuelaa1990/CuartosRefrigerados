@@ -15,7 +15,12 @@ function etiquetaForma(g) {
   return g.esRect ? "Rectangular" : g.esTrapecio ? "Trapecio" : `Polígono de ${g.nLados} lados`;
 }
 
-function calcular(g, H) {
+/**
+ * Carga térmica y caudal de aire requerido. Función pura respecto al DOM
+ * (solo lee inputs): la usan también el visor 3D y el minimapa para
+ * dimensionar los equipos con el mismo caudal.
+ */
+function calcularCarga(g, H) {
   /* ---------- entradas (nunca NaN) ---------- */
   const Tint = num("tint", 2, -40, 40);
   const Text = num("text", 30, -40, 60);
@@ -107,16 +112,40 @@ function calcular(g, H) {
   const espRec = clamp(Math.ceil(((lambda * dT) / Q_MAX_PARED) * 1000 / 25) * 25, 50, 300);
   const capUtil = Math.round(area * H * 160);
 
+  return {
+    Tint, Text, HR, HRint, lambda, espesor_mm, cpProd, latente, tEntrada, masa,
+    personas, horasLuz, potLuz, motores, seg, deltaTaire, velDif, numPedidos,
+    area, perimetro, volumen, areaEnvolvente, U, qPared, Q_paredes,
+    Q_inf_sens, Q_inf_lat, Q_producto, latAplic, dTprod, Q_personas, Q_luces, Q_motores,
+    Q_sens, Q_total, Q_seg, kW, BTU_h, TR, kcal_h,
+    tipo, etiqTipo, numValidos, fuera, nCalc,
+    caudal_m3_h, caudal_m3_s, areaDescargaTotal, areaPorDifusor, ladoDifusor,
+    alcance, distPared, dT, espRec, capUtil,
+  };
+}
+
+function calcular(g, H) {
+  const c = calcularCarga(g, H);
+
+  /* ---------- equipo dimensionado a escala ---------- */
+  const eq = dimensionarEquipo(c.tipo, c.caudal_m3_h / c.nCalc, g, H);
+  const equipos = planEquipos(g, H, c.caudal_m3_h, c.tipo, c.numPedidos);
+  const nColocados = equipos.length;
+  const nVentiladores = equipos.reduce((s, u) => s + u.eq.nFans, 0);
+
   /* ---------- avisos ---------- */
   const avisos = [];
-  if (velDif < 1.5) avisos.push("Velocidad baja: riesgo de estratificación del aire.");
-  else if (velDif > 3.5) avisos.push("Velocidad alta: ruido y corrientes de aire.");
-  if (alcance > distPared * 1.25) avisos.push("Alcance excesivo: posible cortocircuito contra la pared opuesta.");
-  else if (alcance < distPared * 0.35) avisos.push("Alcance corto: mala distribución del aire.");
-  if (fuera.length) avisos.push(`Difusor(es) ${fuera.join(", ")} fuera de la planta: no se cuentan en el cálculo.`);
-  if (espesor_mm < espRec * 0.9) avisos.push(`Espesor menor al recomendado (${espRec} mm): subirá la carga por paredes.`);
+  if (c.velDif < 1.5) avisos.push("Velocidad baja: riesgo de estratificación del aire.");
+  else if (c.velDif > 3.5) avisos.push("Velocidad alta: ruido y corrientes de aire.");
+  if (c.alcance > c.distPared * 1.25) avisos.push("Alcance excesivo: posible cortocircuito contra la pared opuesta.");
+  else if (c.alcance < c.distPared * 0.35) avisos.push("Alcance corto: mala distribución del aire.");
+  if (c.fuera.length) avisos.push(`Difusor(es) ${c.fuera.join(", ")} fuera de la planta: no se cuentan en el cálculo.`);
+  if (c.tipo !== "piso" && nColocados === 0) avisos.push("Ningún equipo queda dentro de la planta: coloca al menos uno.");
+  if (eq.insuficiente) avisos.push(`Caudal alto para ${eq.corto}: añade más equipos o usa ventiladores de mayor caudal.`);
+  if (eq.limitada) avisos.push("El equipo se redujo a escala para caber en el cuarto.");
+  if (c.espesor_mm < c.espRec * 0.9) avisos.push(`Espesor menor al recomendado (${c.espRec} mm): subirá la carga por paredes.`);
   if (g.desvioMax > 0.03) avisos.push("Las distancias escritas no coinciden con el dibujo; se usó la geometría resultante.");
-  if (Text < Tint) avisos.push("La temperatura exterior es menor que la interior: revisa los datos.");
+  if (c.Text < c.Tint) avisos.push("La temperatura exterior es menor que la interior: revisa los datos.");
 
   /* ---------- pintar resultados ---------- */
   const r = document.getElementById("resultados");
@@ -137,53 +166,56 @@ function calcular(g, H) {
     ${fila("Largo (X)", `${fmt(g.largo, 2)} m`)}
     ${fila("Ancho (Y)", `${fmt(g.ancho, 2)} m`)}
     ${ladosHtml}
-    ${fila("Área en planta", `${fmt(area, 2)} m²`)}
-    ${fila("Perímetro", `${fmt(perimetro, 2)} m`)}
-    ${fila("Volumen", `${fmt(volumen, 1)} m³`)}
-    ${fila("Capacidad útil est.", `${capUtil.toLocaleString("es")} kg`)}
+    ${fila("Área en planta", `${fmt(c.area, 2)} m²`)}
+    ${fila("Perímetro", `${fmt(c.perimetro, 2)} m`)}
+    ${fila("Volumen", `${fmt(c.volumen, 1)} m³`)}
+    ${fila("Capacidad útil est.", `${c.capUtil.toLocaleString("es")} kg`)}
 
     <div class="section-title">Cargas térmicas</div>
-    ${fila("Transmisión paredes", `${fmt(Q_paredes, 0)} W`)}
-    ${fila("Infiltración sensible", `${fmt(Q_inf_sens, 0)} W`)}
-    ${fila("Infiltración latente", `${fmt(Q_inf_lat, 0)} W`)}
-    ${fila("Producto" + (latAplic ? " (incl. congelación)" : ""), `${fmt(Q_producto, 0)} W`)}
-    ${fila("Personas", `${fmt(Q_personas, 0)} W`)}
-    ${fila("Iluminación", `${fmt(Q_luces, 0)} W`)}
-    ${fila("Motores", `${fmt(Q_motores, 0)} W`)}
+    ${fila("Transmisión paredes", `${fmt(c.Q_paredes, 0)} W`)}
+    ${fila("Infiltración sensible", `${fmt(c.Q_inf_sens, 0)} W`)}
+    ${fila("Infiltración latente", `${fmt(c.Q_inf_lat, 0)} W`)}
+    ${fila("Producto" + (c.latAplic ? " (incl. congelación)" : ""), `${fmt(c.Q_producto, 0)} W`)}
+    ${fila("Personas", `${fmt(c.Q_personas, 0)} W`)}
+    ${fila("Iluminación", `${fmt(c.Q_luces, 0)} W`)}
+    ${fila("Motores", `${fmt(c.Q_motores, 0)} W`)}
 
     <div class="total">
-      <div class="label">Carga total (+${fmt(seg * 100, 0)}% seguridad)</div>
-      <div class="big">${fmt(Q_seg, 0)} W</div>
-      <div class="sub">${fmt(kW, 2)} kW · ${fmt(BTU_h, 0)} BTU/h</div>
-      <div class="sub">${fmt(TR, 2)} TR · ${fmt(kcal_h, 0)} kcal/h</div>
+      <div class="label">Carga total (+${fmt(c.seg * 100, 0)}% seguridad)</div>
+      <div class="big">${fmt(c.Q_seg, 0)} W</div>
+      <div class="sub">${fmt(c.kW, 2)} kW · ${fmt(c.BTU_h, 0)} BTU/h</div>
+      <div class="sub">${fmt(c.TR, 2)} TR · ${fmt(c.kcal_h, 0)} kcal/h</div>
     </div>
 
-    <div class="section-title">🌀 Difusor / Evaporador</div>
-    ${fila("Tipo", etiqTipo)}
-    ${fila("Caudal de aire", `${fmt(caudal_m3_h, 0)} m³/h`)}
-    ${fila("Nº difusores en planta", `${numValidos} de ${tipo === "piso" ? 1 : numPedidos}`)}
-    ${fila("Área descarga total", `${fmt(areaDescargaTotal, 3)} m²`)}
-    ${fila("Área por difusor", `${fmt(areaPorDifusor, 3)} m²`)}
-    ${fila("Lado equivalente", `${fmt(ladoDifusor * 100, 0)} cm`)}
-    ${fila("Velocidad descarga", `${fmt(velDif, 1)} m/s`)}
-    ${fila("Alcance (throw) est.", `${fmt(alcance, 1)} m`)}
+    <div class="section-title">🌀 Evaporador dimensionado a escala</div>
+    ${fila("Modelo", eq.etiqueta)}
+    ${fila("Equipos en planta", `${nColocados} de ${c.tipo === "piso" ? 1 : c.numPedidos} · ${nVentiladores} ventiladores`)}
+    ${fila("Ventiladores por equipo", `${eq.nFans} por equipo`)}
+    ${fila("Medidas por equipo", `${fmt(eq.L, 2)} × ${fmt(eq.A, 2)} × ${fmt(eq.P, 2)} m (L×A×F)`)}
+    ${fila("Caudal total de aire", `${fmt(c.caudal_m3_h, 0)} m³/h`)}
+    ${fila("Caudal por equipo", `${fmt(eq.qUnidad, 0)} m³/h · ${fmt(eq.qFanReal, 0)} m³/h por ventilador`)}
+    ${fila("Área descarga total", `${fmt(c.areaDescargaTotal, 3)} m²`)}
+    ${fila("Área por difusor", `${fmt(c.areaPorDifusor, 3)} m²`)}
+    ${fila("Lado equivalente", `${fmt(c.ladoDifusor * 100, 0)} cm`)}
+    ${fila("Velocidad descarga", `${fmt(c.velDif, 1)} m/s`)}
+    ${fila("Alcance (throw) est.", `${fmt(c.alcance, 1)} m`)}
     ${avisosHtml}
 
     <div class="section-title">Recomendaciones</div>
-    ${fila("Espesor recomendado", `${espRec} mm (${espRec < espesor_mm ? "por debajo del actual" : "actual o mayor"})`)}
-    ${fila("Espesor actual", `${fmt(espesor_mm, 0)} mm · U ${fmt(U, 3)} W/m²K`)}
-    ${fila("Flujo por pared", `${fmt(qPared, 1)} W/m²`)}
-    ${fila("ΔT int-ext", `${fmt(Text - Tint, 1)} K`)}
+    ${fila("Espesor recomendado", `${c.espRec} mm (${c.espRec < c.espesor_mm ? "por debajo del actual" : "actual o mayor"})`)}
+    ${fila("Espesor actual", `${fmt(c.espesor_mm, 0)} mm · U ${fmt(c.U, 3)} W/m²K`)}
+    ${fila("Flujo por pared", `${fmt(c.qPared, 1)} W/m²`)}
+    ${fila("ΔT int-ext", `${fmt(c.Text - c.Tint, 1)} K`)}
     ${fila("Vel. óptima", "1.5 – 3.5 m/s")}
-    ${fila("Throw útil aprox.", `0.35 – 1.25 × ${fmt(distPared, 1)} m`)}
+    ${fila("Throw útil aprox.", `0.35 – 1.25 × ${fmt(c.distPared, 1)} m`)}
     <p class="warn">⚠️ Cálculo orientativo. Verifica con software especializado (CoolPack, Bitzer, Danfoss) y normativa local antes de comprar equipos.</p>
   `;
 
   const badge = document.getElementById("difusorBadge");
   if (badge) {
-    badge.textContent = `🌀 ${nCalc} × ${etiqTipo} · ${fmt(caudal_m3_h, 0)} m³/h`;
+    badge.textContent = `❄️ ${nColocados || 0} × ${eq.corto} · ${fmt(c.caudal_m3_h, 0)} m³/h`;
     badge.classList.remove("difusor-ok", "difusor-warn");
-    const ok = velDif >= 1.5 && velDif <= 3.5 && !fuera.length;
+    const ok = c.velDif >= 1.5 && c.velDif <= 3.5 && !c.fuera.length && eq.nFans > 0 && !eq.insuficiente;
     badge.classList.add(ok ? "difusor-ok" : "difusor-warn");
   }
 }

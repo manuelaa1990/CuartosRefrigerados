@@ -10,12 +10,13 @@ const CALOR_PERSONA = 270;      // W por persona
 const ACH_INFILTRACION = 0.5;   // renovaciones de aire por hora (asumido)
 const Q_MAX_PARED = 9;          // W/m² objetivo para espesor recomendado
 
-const THROW_K = { bajoperfil: 10, biflujo: 8, tobera: 12, piso: 7 };
+const THROW_K = { bajoperfil: 10, biflujo: 8, pared: 10, piso: 7, tobera: 12 };
 const ETIQ_DIFUSOR = {
-  bajoperfil: "Bajo perfil techo (frontal)",
-  biflujo: "Techo biflujo",
-  piso: "Evaporador piso 2 vent.",
-  tobera: "Tobera rotacional",
+  bajoperfil: "Unit cooler bajo perfil · techo",
+  biflujo: "Unit cooler techo · doble descarga",
+  pared: "Unit cooler de pared",
+  piso: "Evaporador de piso",
+  tobera: "Tobera rotacional de techo",
 };
 
 /* ---------- utilidades ---------- */

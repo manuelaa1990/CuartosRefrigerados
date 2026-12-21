@@ -102,8 +102,23 @@ function pintarAvisoPlanta() {
   el.hidden = !avisoPlanta;
 }
 
+/* Con evaporador de piso hay un solo equipo centrado: no aplican nº ni posiciones. */
+function actualizarControlesDifusor() {
+  const tipo = document.getElementById("tipoDifusor")?.value || "bajoperfil";
+  const esPiso = tipo === "piso";
+  const n = document.getElementById("numDifusores");
+  if (n) n.disabled = esPiso;
+  for (let i = 1; i <= 4; i++) {
+    for (const suf of ["X", "Y"]) {
+      const el = document.getElementById(`dif${i}${suf}`);
+      if (el) el.disabled = esPiso;
+    }
+  }
+}
+
 /* ---------- reconstrucción completa ---------- */
 function reconstruirTodo() {
+  actualizarControlesDifusor();
   const g = geometriaTermica();
   const H = estado.alto;
   construirCuarto(g, H);

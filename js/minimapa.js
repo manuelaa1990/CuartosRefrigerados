@@ -204,22 +204,82 @@ function dibujarMinimapa(g, congelar) {
     ctx.lineCap = "butt";
   });
 
-  // Difusores
-  const tipo = document.getElementById("tipoDifusor")?.value || "bajoperfil";
-  const nPedidos = clamp(Math.round(num("numDifusores", 1, 1, 4)), 1, 4);
-  if (tipo !== "piso") {
-    for (let i = 0; i < nPedidos; i++) {
-      const d = estado.difusores[i];
-      if (!puntoDentroPoligono(d.x, d.y, g.puntos)) continue;
-      const s = aPantalla(d);
-      ctx.beginPath(); ctx.arc(s.x, s.y, 5, 0, Math.PI * 2);
-      ctx.fillStyle = "#a855f7"; ctx.fill();
-      ctx.fillStyle = "#fff";
-      ctx.font = "bold 8px system-ui, sans-serif";
-      ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillText(String(i + 1), s.x, s.y + 0.5);
+  // Equipos evaporadores a escala (huella real L×P, ventiladores y descarga)
+  let equipos = [];
+  try {
+    equipos = equiposPlanta(g, estado.alto || 2.10);
+  } catch (_) { equipos = []; }
+
+  equipos.forEach((u) => {
+    const eq = u.eq;
+    const cs = Math.cos(u.yaw), sn = Math.sin(u.yaw);
+    const pt = (lx, lz) => aPantalla({
+      x: u.x + lx * cs + lz * sn,
+      y: u.z - lx * sn + lz * cs,
+    });
+    const hx = eq.L / 2, hz = eq.P / 2;
+    const corners = [pt(-hx, -hz), pt(hx, -hz), pt(hx, hz), pt(-hx, hz)];
+
+    ctx.beginPath();
+    corners.forEach((p, i) => { if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); });
+    ctx.closePath();
+    ctx.fillStyle = "rgba(168,85,247,0.26)";
+    ctx.fill();
+    ctx.strokeStyle = "#c084fc";
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    const rFan = (eq.D * 0.42) * mini.vista.escala;
+    if (eq.tipo === "tobera") {
+      const R = eq.D * 0.62;
+      for (let j = 0; j < eq.nFans; j++) {
+        const lx = -eq.L / 2 + eq.L * (j + 0.5) / eq.nFans;
+        const p = pt(lx, 0);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, Math.max(2.5, R * mini.vista.escala), 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(168,85,247,0.55)";
+        ctx.fill();
+        ctx.strokeStyle = "#e9d5ff";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    } else {
+      const frentes = eq.tipo === "biflujo" ? [0.40, -0.40] : [0.40];
+      frentes.forEach((fz) => {
+        for (let j = 0; j < eq.nFans; j++) {
+          const lx = -eq.L / 2 + eq.L * (j + 0.5) / eq.nFans;
+          const p = pt(lx, eq.P * fz);
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, Math.max(2, rFan), 0, Math.PI * 2);
+          ctx.fillStyle = "#1e1b4b";
+          ctx.fill();
+          ctx.strokeStyle = "#e9d5ff";
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+        // flecha de descarga de aire
+        const a0 = pt(0, eq.P * fz);
+        const a1 = pt(0, eq.P * (fz + (fz > 0 ? 0.34 : -0.34)));
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(a0.x, a0.y); ctx.lineTo(a1.x, a1.y); ctx.stroke();
+        const ang = Math.atan2(a1.y - a0.y, a1.x - a0.x);
+        ctx.beginPath();
+        ctx.moveTo(a1.x, a1.y);
+        ctx.lineTo(a1.x - 5 * Math.cos(ang - 0.45), a1.y - 5 * Math.sin(ang - 0.45));
+        ctx.moveTo(a1.x, a1.y);
+        ctx.lineTo(a1.x - 5 * Math.cos(ang + 0.45), a1.y - 5 * Math.sin(ang + 0.45));
+        ctx.stroke();
+      });
     }
-  }
+
+    const c = pt(0, 0);
+    ctx.fillStyle = "#f5d0fe";
+    ctx.font = "bold 8px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(String((u.indice ?? 0) + 1), c.x, c.y);
+  });
 
   // Vértices
   g.puntos.forEach((p, i) => {

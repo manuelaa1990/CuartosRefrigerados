@@ -65,34 +65,38 @@
         <input type="number" id="puerta2Pos" value="0" step="0.1" inputmode="decimal" />
       </div>
 
-      <h2>🌀 Difusores</h2>
+      <h2>🌀 Difusores / Evaporadores</h2>
       <div class="row">
-        <label for="tipoDifusor">Tipo</label>
+        <label for="tipoDifusor">Modelo</label>
         <select id="tipoDifusor">
-          <option value="bajoperfil" selected>Bajo perfil techo (frontal)</option>
-          <option value="biflujo">Techo biflujo</option>
-          <option value="piso">Evaporador piso 2 vent.</option>
-          <option value="tobera">Tobera rotacional</option>
+          <option value="bajoperfil" selected>Unit cooler bajo perfil · techo</option>
+          <option value="biflujo">Unit cooler techo · doble descarga</option>
+          <option value="pared">Unit cooler de pared · frontal</option>
+          <option value="piso">Evaporador de piso · 2 a 4 vent.</option>
+          <option value="tobera">Tobera rotacional de techo</option>
         </select>
       </div>
+      <p class="hint-small">
+        Se dimensiona a escala según el caudal necesario y el tamaño del cuarto: nº de ventiladores y medidas físicas (largo × alto × fondo).
+      </p>
       <div class="row">
-        <label for="numDifusores">Nº difusores (1-4)</label>
+        <label for="numDifusores">Nº equipos (1-4)</label>
         <input type="number" id="numDifusores" value="2" step="1" min="1" max="4" />
       </div>
       <div class="row">
-        <label for="dif1X">Dif. 1 X / Y (m)</label>
+        <label for="dif1X">Equipo 1 X / Y (m)</label>
         <div class="pair"><input type="number" id="dif1X" value="-1.5" step="0.1" inputmode="decimal" /><input type="number" id="dif1Y" value="0" step="0.1" inputmode="decimal" /></div>
       </div>
       <div class="row">
-        <label for="dif2X">Dif. 2 X / Y (m)</label>
+        <label for="dif2X">Equipo 2 X / Y (m)</label>
         <div class="pair"><input type="number" id="dif2X" value="1.5" step="0.1" inputmode="decimal" /><input type="number" id="dif2Y" value="0" step="0.1" inputmode="decimal" /></div>
       </div>
       <div class="row">
-        <label for="dif3X">Dif. 3 X / Y (m)</label>
+        <label for="dif3X">Equipo 3 X / Y (m)</label>
         <div class="pair"><input type="number" id="dif3X" value="0" step="0.1" inputmode="decimal" /><input type="number" id="dif3Y" value="0" step="0.1" inputmode="decimal" /></div>
       </div>
       <div class="row">
-        <label for="dif4X">Dif. 4 X / Y (m)</label>
+        <label for="dif4X">Equipo 4 X / Y (m)</label>
         <div class="pair"><input type="number" id="dif4X" value="0" step="0.1" inputmode="decimal" /><input type="number" id="dif4Y" value="0" step="0.1" inputmode="decimal" /></div>
       </div>
       <div class="row">
@@ -170,6 +174,7 @@
   </main>
 
   <script src="js/nucleo.js"></script>
+  <script src="js/difusores.js"></script>
   <script src="js/minimapa.js"></script>
   <script src="js/escena3d.js"></script>
   <script src="js/calculo.js"></script>
