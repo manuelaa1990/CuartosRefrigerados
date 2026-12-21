@@ -20,24 +20,18 @@ function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
 function dist2D(a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1]); }
 
 // ============================================
-//  MODELO DE CUARTO: medidas maestras + ajustes por pared
-//  Paredes:
-//   0 = inferior (recta o inclinada)
-//   1 = derecha
-//   2 = superior (inclinada o recta)
-//   3 = izquierda
+//  MODELO: POLÍGONO LIBRE DIBUJADO POR EL USUARIO
+//  Cada vértice se arrastra libremente; las paredes
+//  se forman uniendo vértices consecutivos (encajan
+//  exactamente en los puntos arrastrados).
 // ============================================
 const estado = {
-  L: 7.10,
-  A: 3.30,
-  B: 1.80,
-  // Ajustes individuales por pared (desplazamientos extra)
-  ajuste: {
-    superior: {  inclinacion: 0, desplazamiento: 0 },
-    inferior: {  inclinacion: 0, desplazamiento: 0 },
-    izquierda: { desplazamiento: 0 },
-    derecha:   { desplazamiento: 0 },
-  },
+  vertices: [
+    [-3.55, -1.65],  // V1 inf-izq
+    [ 3.55, -0.90],  // V2 inf-der
+    [ 3.55,  0.90],  // V3 sup-der
+    [-3.55,  1.65],  // V4 sup-izq
+  ],
   puertaIzq: { z: 0 },
   puertaDer: { z: 0 },
   difusores: [
@@ -49,27 +43,9 @@ const estado = {
   zoomMinimap: 1.0,
 };
 
-// Devuelve los 4 vértices maestros a partir de L, A, B y ajustes por pared
-function getVerticesMaestros() {
-  const L = estado.L;
-  const A = estado.A + estado.ajuste.izquierda.desplazamiento * 2;
-  const B = estado.B + estado.ajuste.derecha.desplazamiento * 2;
-  const incSup = estado.ajuste.superior.inclinacion;
-  const desSup = estado.ajuste.superior.desplazamiento;
-  const incInf = estado.ajuste.inferior.inclinacion;
-  const desInf = estado.ajuste.inferior.desplazamiento;
-
-  // Vértices base (centrados)
-  const v1 = [-L / 2, -A / 2 + incInf * 0.5 + desInf];
-  const v2 = [ L / 2, -B / 2 + incInf * 0.5 + desInf];
-  const v3 = [ L / 2,  B / 2 + incSup * 0.5 + desSup];
-  const v4 = [-L / 2,  A / 2 + incSup * 0.5 + desSup];
-
-  return [v1, v2, v3, v4];
-}
-
-function setVerticesInputs() { /* no hay inputs V1..V4 en este modo */ }
-
+// ============================================
+//  GEOMETRÍA DEL POLÍGONO
+// ============================================
 function geometriaPoligono(verts) {
   let area = 0, perimetro = 0;
   const n = verts.length;
@@ -97,11 +73,21 @@ function geometriaPoligono(verts) {
     minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
   });
 
-  const [v1, v2, v3, v4] = verts;
-  const esRect = (
-    Math.abs(v1[0] - v4[0]) < 1e-3 && Math.abs(v2[0] - v3[0]) < 1e-3 &&
-    Math.abs(v1[1] - v2[1]) < 1e-3 && Math.abs(v3[1] - v4[1]) < 1e-3
-  );
+  // Estimación de ancho izquierdo (lado izquierdo) y derecho (lado derecho)
+  // Se toma el primer y último vértice en X y se mide su rango Z
+  const anchoIzq = Math.abs(verts[verts.length - 1][1] - verts[0][1]);
+  const anchoDer = Math.abs(verts[2] && verts[1] ? verts[2][1] - verts[1][1] : 0);
+
+  // Rectangular: 4 vértices alineados en ejes
+  let esRect = false;
+  if (n === 4) {
+    esRect = (
+      Math.abs(verts[0][0] - verts[3][0]) < 1e-3 &&
+      Math.abs(verts[1][0] - verts[2][0]) < 1e-3 &&
+      Math.abs(verts[0][1] - verts[1][1]) < 1e-3 &&
+      Math.abs(verts[2][1] - verts[3][1]) < 1e-3
+    );
+  }
 
   return {
     area: A,
@@ -109,8 +95,8 @@ function geometriaPoligono(verts) {
     centroide: [cx, cz],
     bbox: { minX, maxX, minZ, maxZ },
     esRect,
-    anchoIzq: Math.abs(v4[1] - v1[1]),
-    anchoDer: Math.abs(v3[1] - v2[1]),
+    anchoIzq,
+    anchoDer,
     largo: (maxX - minX),
   };
 }
@@ -132,7 +118,7 @@ function puntoDentroPoligono(x, z, verts) {
 // ============================================
 let scene, camera, renderer, controls;
 let cuartoGroup = null;
-let autoRotate = true;
+let autoRotate = false; // ❌ sin rotación automática al iniciar
 
 function init3D() {
   const container = document.getElementById("canvas3d");
@@ -200,71 +186,16 @@ function animate() {
 }
 
 // ============================================
-//  PANEL DINÁMICO POR PARED
-// ============================================
-function renderPanelPared() {
-  const sel = document.getElementById("paredSelect").value;
-  const cont = document.getElementById("panelPared");
-  if (!cont) return;
-
-  if (sel === "superior") {
-    cont.innerHTML = `
-      <div class="row"><label>Inclinación (ΔZ)</label><input type="number" id="ajSupInc" value="${estado.ajuste.superior.inclinacion.toFixed(2)}" step="0.05" /></div>
-      <div class="row"><label>Desplazamiento Z</label><input type="number" id="ajSupDes" value="${estado.ajuste.superior.desplazamiento.toFixed(2)}" step="0.05" /></div>
-    `;
-    document.getElementById("ajSupInc").addEventListener("input", e => {
-      estado.ajuste.superior.inclinacion = parseFloat(e.target.value) || 0;
-      reconstruirTodo();
-    });
-    document.getElementById("ajSupDes").addEventListener("input", e => {
-      estado.ajuste.superior.desplazamiento = parseFloat(e.target.value) || 0;
-      reconstruirTodo();
-    });
-  } else if (sel === "inferior") {
-    cont.innerHTML = `
-      <div class="row"><label>Inclinación (ΔZ)</label><input type="number" id="ajInfInc" value="${estado.ajuste.inferior.inclinacion.toFixed(2)}" step="0.05" /></div>
-      <div class="row"><label>Desplazamiento Z</label><input type="number" id="ajInfDes" value="${estado.ajuste.inferior.desplazamiento.toFixed(2)}" step="0.05" /></div>
-    `;
-    document.getElementById("ajInfInc").addEventListener("input", e => {
-      estado.ajuste.inferior.inclinacion = parseFloat(e.target.value) || 0;
-      reconstruirTodo();
-    });
-    document.getElementById("ajInfDes").addEventListener("input", e => {
-      estado.ajuste.inferior.desplazamiento = parseFloat(e.target.value) || 0;
-      reconstruirTodo();
-    });
-  } else if (sel === "izquierda") {
-    cont.innerHTML = `
-      <div class="row"><label>Desplazamiento lateral</label><input type="number" id="ajIzqDes" value="${estado.ajuste.izquierda.desplazamiento.toFixed(2)}" step="0.05" /></div>
-    `;
-    document.getElementById("ajIzqDes").addEventListener("input", e => {
-      estado.ajuste.izquierda.desplazamiento = parseFloat(e.target.value) || 0;
-      reconstruirTodo();
-    });
-  } else if (sel === "derecha") {
-    cont.innerHTML = `
-      <div class="row"><label>Desplazamiento lateral</label><input type="number" id="ajDerDes" value="${estado.ajuste.derecha.desplazamiento.toFixed(2)}" step="0.05" /></div>
-    `;
-    document.getElementById("ajDerDes").addEventListener("input", e => {
-      estado.ajuste.derecha.desplazamiento = parseFloat(e.target.value) || 0;
-      reconstruirTodo();
-    });
-  }
-}
-
-// ============================================
 //  LEER ESTADO
 // ============================================
 function leerEstadoDesdeInputs() {
-  estado.L = parseFloat(document.getElementById("largo").value) || 7.10;
-  estado.A = parseFloat(document.getElementById("anchoA").value) || 3.30;
-  estado.B = parseFloat(document.getElementById("anchoB").value) || 1.80;
-
   estado.puertaIzq.z = parseFloat(document.getElementById("puertaIzqZ").value) || 0;
   estado.puertaDer.z = parseFloat(document.getElementById("puertaDerZ").value) || 0;
   for (let i = 0; i < 4; i++) {
-    estado.difusores[i].x = parseFloat(document.getElementById(`dif${i+1}X`).value) || 0;
-    estado.difusores[i].z = parseFloat(document.getElementById(`dif${i+1}Z`).value) || 0;
+    const elX = document.getElementById(`dif${i+1}X`);
+    const elZ = document.getElementById(`dif${i+1}Z`);
+    if (elX) estado.difusores[i].x = parseFloat(elX.value) || 0;
+    if (elZ) estado.difusores[i].z = parseFloat(elZ.value) || 0;
   }
 }
 
@@ -272,11 +203,14 @@ function leerEstadoDesdeInputs() {
 //  RECONSTRUIR
 // ============================================
 function reconstruirTodo() {
-  const verts = getVerticesMaestros();
+  const verts = estado.vertices;
   const H = parseFloat(document.getElementById("alto").value) || 2.10;
+  if (verts.length < 3) return;
+
   construirCuarto(verts, H);
   calcular(verts, H);
   actualizarTags(verts, H);
+  actualizarDimensionesReadOnly(verts, H);
   dibujarMinimapa();
 }
 
@@ -287,7 +221,17 @@ function actualizarTags(verts, H) {
   document.getElementById("tagWB").textContent = `B: ${g.anchoDer.toFixed(2)} m`;
   document.getElementById("tagH").textContent = `H: ${H.toFixed(2)} m`;
   document.getElementById("shapeBadge").textContent =
-    g.esRect ? "Rectangular" : "Trapecio / polígono";
+    g.esRect ? "Rectangular" : `Polígono (${verts.length} lados)`;
+}
+
+function actualizarDimensionesReadOnly(verts, H) {
+  const g = geometriaPoligono(verts);
+  document.getElementById("dispL").value = g.largo.toFixed(2) + " m";
+  document.getElementById("dispA").value = g.anchoIzq.toFixed(2) + " m";
+  document.getElementById("dispB").value = g.anchoDer.toFixed(2) + " m";
+  document.getElementById("dispArea").value = g.area.toFixed(2) + " m²";
+  document.getElementById("dispPerim").value = g.perimetro.toFixed(2) + " m";
+  document.getElementById("dispVol").value = (g.area * H).toFixed(1) + " m³";
 }
 
 // ============================================
@@ -369,9 +313,11 @@ function agregarPuertas(vertsCentrados, H) {
   const puertaMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
   const pH = Math.min(H * 0.78, 2.0);
 
+  // Tomamos la pared izquierda (última → primera) y derecha (segunda → tercera)
   function ponerPuerta(idxA, idxB, zInput) {
-    const a = vertsCentrados[idxA];
-    const b = vertsCentrados[idxB];
+    const n = vertsCentrados.length;
+    const a = vertsCentrados[(idxA + n) % n];
+    const b = vertsCentrados[(idxB + n) % n];
     const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
     const dx = b[0] - a[0], dz = b[1] - a[1];
     const len = Math.hypot(dx, dz) || 1e-6;
@@ -387,8 +333,10 @@ function agregarPuertas(vertsCentrados, H) {
     cuartoGroup.add(puerta);
   }
 
-  ponerPuerta(3, 0, estado.puertaIzq.z); // izquierda
-  ponerPuerta(1, 2, estado.puertaDer.z); // derecha
+  // Para trapecio: izquierda = V4→V1 (idx 3 → 0), derecha = V2→V3 (1 → 2)
+  const n = vertsCentrados.length;
+  ponerPuerta(n - 1, 0, estado.puertaIzq.z);
+  ponerPuerta(1, 2 % n, estado.puertaDer.z);
 }
 
 function agregarDifusores(vertsOriginales, vertsCentrados, H) {
@@ -665,11 +613,11 @@ function calcular(verts, H) {
   r.innerHTML = `
     <h2>📊 Resultados</h2>
     <div class="section-title">Geometría</div>
-    <div class="result-item"><span>Forma</span><span>${g.esRect ? "Rectangular" : "Trapecio / polígono"}</span></div>
+    <div class="result-item"><span>Forma</span><span>${g.esRect ? "Rectangular" : `Polígono (${verts.length} lados)`}</span></div>
     <div class="result-item"><span>Área en planta</span><span>${area.toFixed(2)} m²</span></div>
     <div class="result-item"><span>Perímetro</span><span>${perimetro.toFixed(2)} m</span></div>
     <div class="result-item"><span>Volumen</span><span>${volumen.toFixed(1)} m³</span></div>
-    <div class="result-item"><span>Altura</span><span>${H.toFixed(2)} m</span></div>
+    <div class="result-item"><span>Altura (techo)</span><span>${H.toFixed(2)} m</span></div>
     <div class="result-item"><span>Capacidad útil est.</span><span>${capUtil.toLocaleString("es")} kg</span></div>
 
     <div class="section-title">Cargas térmicas</div>
@@ -716,13 +664,12 @@ function calcular(verts, H) {
 }
 
 // ============================================
-//  MINI-MAPA (arrastre por pared respetando las demás)
+//  MINI-MAPA: DIBUJO DE POLÍGONO + DIMENSIONES
 // ============================================
 let arrastre = null;
-let ultimoMouseMundo = null;
 
 function getTransformMinimap(canvas) {
-  const verts = getVerticesMaestros();
+  const verts = estado.vertices;
   const g = geometriaPoligono(verts);
   const { minX, maxX, minZ, maxZ } = g.bbox;
   const W = canvas.width, Hc = canvas.height;
@@ -750,7 +697,7 @@ function dibujarMinimapa() {
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
   const W = canvas.width, Hc = canvas.height;
-  const verts = getVerticesMaestros();
+  const verts = estado.vertices;
   const g = geometriaPoligono(verts);
   const tr = getTransformMinimap(canvas);
 
@@ -766,55 +713,44 @@ function dibujarMinimapa() {
     ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, Hc); ctx.stroke();
   }
 
-  ctx.beginPath();
-  verts.forEach(([x, z], i) => {
-    const [cx, cy] = mundoACanvas(x, z, tr);
-    if (i === 0) ctx.moveTo(cx, cy);
-    else ctx.lineTo(cx, cy);
-  });
-  ctx.closePath();
-  ctx.fillStyle = "rgba(56, 189, 248, 0.12)";
-  ctx.fill();
-  ctx.strokeStyle = "#38bdf8";
-  ctx.lineWidth = 2;
-  ctx.stroke();
+  if (verts.length >= 3) {
+    ctx.beginPath();
+    verts.forEach(([x, z], i) => {
+      const [cx, cy] = mundoACanvas(x, z, tr);
+      if (i === 0) ctx.moveTo(cx, cy);
+      else ctx.lineTo(cx, cy);
+    });
+    ctx.closePath();
+    ctx.fillStyle = "rgba(56, 189, 248, 0.12)";
+    ctx.fill();
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  } else if (verts.length === 2) {
+    const [a, b] = verts;
+    const [ax, ay] = mundoACanvas(a[0], a[1], tr);
+    const [bx, by] = mundoACanvas(b[0], b[1], tr);
+    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by);
+    ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2; ctx.stroke();
+  }
 
-  // Puntos de esquina (solo referencia, no arrastran más de lo que controla el modelo)
+  // Vértices arrastrables
   verts.forEach(([x, z], i) => {
     const [cx, cy] = mundoACanvas(x, z, tr);
     ctx.beginPath();
-    ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 7, 0, Math.PI * 2);
     ctx.fillStyle = "#38bdf8";
     ctx.fill();
-    ctx.strokeStyle = "#0b1120"; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.strokeStyle = "#0b1120"; ctx.lineWidth = 2; ctx.stroke();
     ctx.fillStyle = "#0b1120"; ctx.font = "bold 9px sans-serif";
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText(`V${i + 1}`, cx, cy);
   });
 
-  // Tiradores por pared (punto medio)
-  const paredes = [
-    { a: verts[0], b: verts[1], color: "#38bdf8", tipo: "inferior" },
-    { a: verts[1], b: verts[2], color: "#22c55e", tipo: "derecha" },
-    { a: verts[2], b: verts[3], color: "#a855f7", tipo: "superior" },
-    { a: verts[3], b: verts[0], color: "#22c55e", tipo: "izquierda" },
-  ];
-  paredes.forEach(({ a, b, color, tipo }) => {
-    const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
-    const [cx, cy] = mundoACanvas(mx, mz, tr);
-    ctx.beginPath();
-    ctx.arc(cx, cy, 7, 0, Math.PI * 2);
-    ctx.fillStyle = color;
-    ctx.fill();
-    ctx.strokeStyle = "#0b1120"; ctx.lineWidth = 2; ctx.stroke();
-    ctx.fillStyle = "#0b1120"; ctx.font = "bold 9px sans-serif";
-    ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(tipo[0].toUpperCase(), cx, cy);
-  });
-
   // Puertas
   function drawPuerta(idxA, idxB, zParam, label) {
-    const a = verts[idxA], b = verts[idxB];
+    const n = verts.length;
+    const a = verts[(idxA + n) % n], b = verts[(idxB + n) % n];
     const dx = b[0] - a[0], dz = b[1] - a[1];
     const len = Math.hypot(dx, dz) || 1e-6;
     const ux = dx / len, uz = dz / len;
@@ -830,8 +766,10 @@ function dibujarMinimapa() {
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText(label, cx, cy);
   }
-  drawPuerta(3, 0, estado.puertaIzq.z, "PI");
-  drawPuerta(1, 2, estado.puertaDer.z, "PD");
+  if (verts.length >= 4) {
+    drawPuerta(verts.length - 1, 0, estado.puertaIzq.z, "PI");
+    drawPuerta(1, 2, estado.puertaDer.z, "PD");
+  }
 
   // Difusores
   const numActivos = clamp(parseInt(document.getElementById("numDifusores").value) || 1, 1, 4);
@@ -849,6 +787,42 @@ function dibujarMinimapa() {
     ctx.fillText(String(i + 1), cx, cy);
   }
 
+  // Dimensiones dibujadas en el mini-mapa
+  if (verts.length >= 3) {
+    const { minX, maxX, minZ, maxZ } = g.bbox;
+    const [x1, y1] = mundoACanvas(minX, minZ, tr);
+    const [x2, y2] = mundoACanvas(maxX, minZ, tr);
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.moveTo(x1, y1 + 14); ctx.lineTo(x2, y2 + 14); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#38bdf8";
+    ctx.font = "bold 11px sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+    ctx.fillText(`L = ${g.largo.toFixed(2)} m`, (x1 + x2) / 2, y1 + 12);
+
+    // A (izquierda)
+    const [lx1, ly1] = mundoACanvas(minX, minZ, tr);
+    const [lx2, ly2] = mundoACanvas(minX, maxZ, tr);
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.moveTo(lx1 - 14, ly1); ctx.lineTo(lx2 - 14, ly2); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#22c55e";
+    ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    ctx.fillText(`A = ${g.anchoIzq.toFixed(2)} m`, lx1 - 16, (ly1 + ly2) / 2);
+
+    // B (derecha)
+    const [rx1, ry1] = mundoACanvas(maxX, minZ, tr);
+    const [rx2, ry2] = mundoACanvas(maxX, maxZ, tr);
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.moveTo(rx1 + 14, ry1); ctx.lineTo(rx2 + 14, ry2); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#a855f7";
+    ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    ctx.fillText(`B = ${g.anchoDer.toFixed(2)} m`, rx1 + 16, (ry1 + ry2) / 2);
+  }
+
   ctx.fillStyle = "#94a3b8"; ctx.font = "10px sans-serif";
   ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
   ctx.fillText(`Área ${g.area.toFixed(1)} m² · Perím ${g.perimetro.toFixed(1)} m · Zoom ${estado.zoomMinimap.toFixed(1)}x`, 8, Hc - 8);
@@ -864,73 +838,54 @@ function eventoAMundo(ev) {
 }
 
 function buscarCercano(wx, wz) {
-  const verts = getVerticesMaestros();
+  const verts = estado.vertices;
   const canvas = document.getElementById("minimap");
   const tr = getTransformMinimap(canvas);
   const radio = 12 / tr.scale;
 
   let best = null, bestD = radio;
 
-  // Tiradores de pared (por punto medio)
-  const paredes = [
-    { a: verts[0], b: verts[1], tipo: "inferior" },
-    { a: verts[1], b: verts[2], tipo: "derecha" },
-    { a: verts[2], b: verts[3], tipo: "superior" },
-    { a: verts[3], b: verts[0], tipo: "izquierda" },
-  ];
-  paredes.forEach(({ a, b, tipo }) => {
-    const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
-    const d = dist2D([wx, wz], [mx, mz]);
-    if (d < bestD) { bestD = d; best = { tipo: "pared", pared: tipo }; }
+  // Vértices (prioridad máxima)
+  verts.forEach(([x, z], i) => {
+    const d = dist2D([wx, wz], [x, z]);
+    if (d < bestD) { bestD = d; best = { tipo: "vertice", index: i }; }
   });
 
   // Puertas
-  function distPuerta(idxA, idxB, zParam) {
-    const a = verts[idxA], b = verts[idxB];
-    const dx = b[0] - a[0], dz = b[1] - a[1];
-    const len = Math.hypot(dx, dz) || 1e-6;
-    const ux = dx / len, uz = dz / len;
-    const off = clamp(zParam, -len / 2 + 0.3, len / 2 - 0.3);
-    const px = (a[0] + b[0]) / 2 + ux * off;
-    const pz = (a[1] + b[1]) / 2 + uz * off;
-    return dist2D([wx, wz], [px, pz]);
+  if (verts.length >= 4) {
+    const n = verts.length;
+    const checkPuerta = (idxA, idxB, zParam, tipo) => {
+      const a = verts[(idxA + n) % n], b = verts[(idxB + n) % n];
+      const dx = b[0] - a[0], dz = b[1] - a[1];
+      const len = Math.hypot(dx, dz) || 1e-6;
+      const ux = dx / len, uz = dz / len;
+      const off = clamp(zParam, -len / 2 + 0.3, len / 2 - 0.3);
+      const px = (a[0] + b[0]) / 2 + ux * off;
+      const pz = (a[1] + b[1]) / 2 + uz * off;
+      const d = dist2D([wx, wz], [px, pz]);
+      if (d < bestD) { bestD = d; best = { tipo }; }
+    };
+    checkPuerta(n - 1, 0, estado.puertaIzq.z, "puertaIzq");
+    checkPuerta(1, 2, estado.puertaDer.z, "puertaDer");
   }
-  let d = distPuerta(3, 0, estado.puertaIzq.z);
-  if (d < bestD) { bestD = d; best = { tipo: "puertaIzq" }; }
-  d = distPuerta(1, 2, estado.puertaDer.z);
-  if (d < bestD) { bestD = d; best = { tipo: "puertaDer" }; }
 
   // Difusores
   const numActivos = clamp(parseInt(document.getElementById("numDifusores").value) || 1, 1, 4);
   for (let i = 0; i < numActivos; i++) {
     const p = estado.difusores[i];
-    const d2 = dist2D([wx, wz], [p.x, p.z]);
-    if (d2 < bestD) { bestD = d2; best = { tipo: "difusor", index: i }; }
+    const d = dist2D([wx, wz], [p.x, p.z]);
+    if (d < bestD) { bestD = d; best = { tipo: "difusor", index: i }; }
   }
+
   return best;
 }
 
 function moverElemento(target, wx, wz) {
-  const verts = getVerticesMaestros();
-
-  if (target.tipo === "pared") {
-    const delta = ultimoMouseMundo ? [wx - ultimoMouseMundo[0], wz - ultimoMouseMundo[1]] : [0, 0];
-
-    if (target.pared === "inferior") {
-      // Mover pared inferior: ajustamos desplazamiento Z (y opcionalmente inclinación si arrastra en X)
-      estado.ajuste.inferior.desplazamiento += delta[1];
-      estado.ajuste.inferior.inclinacion += delta[0] * 2;
-    } else if (target.pared === "superior") {
-      estado.ajuste.superior.desplazamiento += delta[1];
-      estado.ajuste.superior.inclinacion += delta[0] * 2;
-    } else if (target.pared === "izquierda") {
-      estado.ajuste.izquierda.desplazamiento += delta[0] / 2;
-    } else if (target.pared === "derecha") {
-      estado.ajuste.derecha.desplazamiento += delta[0] / 2;
-    }
-    renderPanelPared();
+  if (target.tipo === "vertice") {
+    estado.vertices[target.index] = [clamp(wx, -25, 25), clamp(wz, -25, 25)];
   } else if (target.tipo === "puertaIzq") {
-    const a = verts[3], b = verts[0];
+    const n = estado.vertices.length;
+    const a = estado.vertices[(n - 1) % n], b = estado.vertices[0];
     const dx = b[0] - a[0], dz = b[1] - a[1];
     const len = Math.hypot(dx, dz) || 1e-6;
     const ux = dx / len, uz = dz / len;
@@ -940,7 +895,7 @@ function moverElemento(target, wx, wz) {
     estado.puertaIzq.z = zVal;
     document.getElementById("puertaIzqZ").value = zVal.toFixed(2);
   } else if (target.tipo === "puertaDer") {
-    const a = verts[1], b = verts[2];
+    const a = estado.vertices[1], b = estado.vertices[2 % estado.vertices.length];
     const dx = b[0] - a[0], dz = b[1] - a[1];
     const len = Math.hypot(dx, dz) || 1e-6;
     const ux = dx / len, uz = dz / len;
@@ -951,7 +906,7 @@ function moverElemento(target, wx, wz) {
     document.getElementById("puertaDerZ").value = zVal.toFixed(2);
   } else if (target.tipo === "difusor") {
     const i = target.index;
-    const g = geometriaPoligono(verts);
+    const g = geometriaPoligono(estado.vertices);
     const x = clamp(wx, g.bbox.minX + 0.3, g.bbox.maxX - 0.3);
     const z = clamp(wz, g.bbox.minZ + 0.3, g.bbox.maxZ - 0.3);
     estado.difusores[i].x = x;
@@ -959,7 +914,6 @@ function moverElemento(target, wx, wz) {
     document.getElementById(`dif${i+1}X`).value = x.toFixed(2);
     document.getElementById(`dif${i+1}Z`).value = z.toFixed(2);
   }
-
   reconstruirTodo();
 }
 
@@ -972,7 +926,6 @@ function bindMinimap() {
     const target = buscarCercano(wx, wz);
     if (target) {
       arrastre = target;
-      ultimoMouseMundo = [wx, wz];
       canvas.style.cursor = "grabbing";
     }
   });
@@ -981,18 +934,15 @@ function bindMinimap() {
     const [wx, wz] = eventoAMundo(ev);
     if (!arrastre) {
       const target = buscarCercano(wx, wz);
-      canvas.style.cursor = target ? "grab" : "default";
-      ultimoMouseMundo = [wx, wz];
+      canvas.style.cursor = target ? "grab" : "crosshair";
       return;
     }
     moverElemento(arrastre, wx, wz);
-    ultimoMouseMundo = [wx, wz];
   });
 
   window.addEventListener("mouseup", () => {
     arrastre = null;
-    ultimoMouseMundo = null;
-    canvas.style.cursor = "default";
+    canvas.style.cursor = "crosshair";
   });
 
   canvas.addEventListener("wheel", (ev) => {
@@ -1004,17 +954,50 @@ function bindMinimap() {
 }
 
 // ============================================
+//  BOTONES DEL MINI-MAPA
+// ============================================
+function bindBotonesMinimapa() {
+  document.getElementById("btnAddVertice").addEventListener("click", () => {
+    if (estado.vertices.length >= 8) return;
+    const g = geometriaPoligono(estado.vertices);
+    // Añadir un vértice en el punto medio de la arista con mayor longitud
+    let bestI = 0, bestLen = 0;
+    for (let i = 0; i < estado.vertices.length; i++) {
+      const a = estado.vertices[i];
+      const b = estado.vertices[(i + 1) % estado.vertices.length];
+      const len = dist2D(a, b);
+      if (len > bestLen) { bestLen = len; bestI = i; }
+    }
+    const a = estado.vertices[bestI];
+    const b = estado.vertices[(bestI + 1) % estado.vertices.length];
+    const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+    estado.vertices.splice(bestI + 1, 0, [mx, mz]);
+    reconstruirTodo();
+  });
+
+  document.getElementById("btnQuitarVertice").addEventListener("click", () => {
+    if (estado.vertices.length > 3) {
+      estado.vertices.pop();
+      reconstruirTodo();
+    }
+  });
+
+  document.getElementById("btnResetForma").addEventListener("click", () => {
+    estado.vertices = [
+      [-3.55, -1.65],
+      [ 3.55, -0.90],
+      [ 3.55,  0.90],
+      [-3.55,  1.65],
+    ];
+    reconstruirTodo();
+  });
+}
+
+// ============================================
 //  EVENTOS
 // ============================================
 function bindInputs() {
-  ["largo", "anchoA", "anchoB"].forEach(id => {
-    document.getElementById(id).addEventListener("input", () => {
-      leerEstadoDesdeInputs();
-      reconstruirTodo();
-    });
-  });
   document.getElementById("alto").addEventListener("input", reconstruirTodo);
-  document.getElementById("paredSelect").addEventListener("change", renderPanelPared);
 
   const otros = [
     "puertaIzqZ", "puertaDerZ",
@@ -1038,7 +1021,7 @@ function bindInputs() {
   });
 
   bindMinimap();
-  renderPanelPared();
+  bindBotonesMinimapa();
 }
 
 window.addEventListener("DOMContentLoaded", () => {
