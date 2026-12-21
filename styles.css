@@ -81,19 +81,7 @@ header p { color: var(--muted); font-size: .8rem; margin-top: .15rem; }
 }
 #minimap {
   width: 100%; height: auto; display: block;
-  cursor: crosshair; border-radius: 4px;
-  touch-action: none;
-}
-.mini-controls {
-  display: flex; gap: .3rem; margin-top: .5rem; flex-wrap: wrap;
-  justify-content: center;
-}
-.mini-btn {
-  flex: 1; min-width: 80px;
-  margin-top: 0 !important;
-  padding: .35rem .4rem !important;
-  font-size: .7rem !important;
-  border-radius: 6px !important;
+  border-radius: 4px;
 }
 
 button {
