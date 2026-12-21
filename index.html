@@ -3,48 +3,53 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>🧊 Cuarto Frío 3D - Trapezoidal (Mini-mapa editable)</title>
+  <title>🧊 Cuarto Frío 3D - Paredes Independientes</title>
   <link rel="stylesheet" href="styles.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 </head>
 <body>
   <header>
-    <h1>🧊 Cuarto Frío 3D - Geometría Trapezoidal</h1>
-    <p>Arrastra esquinas, puertas y difusores en el mini-mapa · cálculo en tiempo real</p>
+    <h1>🧊 Cuarto Frío 3D - Paredes Editables</h1>
+    <p>Mueve cada pared o esquina de forma independiente en el mini-mapa</p>
   </header>
 
   <main class="layout">
     <!-- FORMULARIO -->
     <aside class="panel">
-      <h2>📐 Dimensiones del cuarto</h2>
-      <div class="row">
-        <label>Largo L (m)</label>
-        <input type="number" id="largo" value="7.10" step="0.1" min="1" max="40" />
-      </div>
-      <div class="row">
-        <label>Ancho izq. A (m)</label>
-        <input type="number" id="anchoA" value="3.30" step="0.1" min="0.5" max="20" />
-      </div>
-      <div class="row">
-        <label>Ancho der. B (m)</label>
-        <input type="number" id="anchoB" value="1.80" step="0.1" min="0.5" max="20" />
-      </div>
-      <p class="hint-small">
-        💡 Arrastra los <b>círculos celestes</b> del mini-mapa para cambiar L, A o B.
-      </p>
-      <div class="row">
-        <label>Alto H (m)</label>
-        <input type="number" id="alto" value="2.10" step="0.1" min="0.5" max="10" />
-      </div>
-
       <h2>🗺️ Mini-mapa interactivo</h2>
       <div class="minimap-wrap">
-        <canvas id="minimap" width="280" height="240"></canvas>
+        <canvas id="minimap" width="290" height="250"></canvas>
         <p class="hint-small">
-          🔵 Esquinas (dimensionar) · 🟧 Puertas · 🟪 Difusores
+          🔵 Esquinas (mover vértice)<br>
+          🟩 Tiradores de pared (mover pared completa)<br>
+          🟧 Puertas · 🟪 Difusores<br>
+          Rueda del mouse: zoom
         </p>
       </div>
+
+      <div class="row" style="margin-top:.5rem;">
+        <button id="btnResetForma" style="margin-top:0;">↺ Forma rectangular</button>
+      </div>
+
+      <h2>📐 Vértices (m)</h2>
+      <p class="hint-small">
+        V1: inf-izq · V2: inf-der · V3: sup-der · V4: sup-izq
+      </p>
+      <div class="row"><label>V1 X / Z</label>
+        <div class="pair"><input type="number" id="v1x" value="-3.55" step="0.05" /><input type="number" id="v1z" value="-1.65" step="0.05" /></div>
+      </div>
+      <div class="row"><label>V2 X / Z</label>
+        <div class="pair"><input type="number" id="v2x" value="3.55" step="0.05" /><input type="number" id="v2z" value="-0.90" step="0.05" /></div>
+      </div>
+      <div class="row"><label>V3 X / Z</label>
+        <div class="pair"><input type="number" id="v3x" value="3.55" step="0.05" /><input type="number" id="v3z" value="0.90" step="0.05" /></div>
+      </div>
+      <div class="row"><label>V4 X / Z</label>
+        <div class="pair"><input type="number" id="v4x" value="-3.55" step="0.05" /><input type="number" id="v4z" value="1.65" step="0.05" /></div>
+      </div>
+
+      <div class="row"><label>Alto H (m)</label><input type="number" id="alto" value="2.10" step="0.1" min="0.5" max="10" /></div>
 
       <h2>🚪 Puertas</h2>
       <div class="row"><label>Puerta izq. Z (m)</label><input type="number" id="puertaIzqZ" value="0" step="0.1" /></div>
@@ -60,10 +65,7 @@
           <option value="tobera">Tobera rotacional</option>
         </select>
       </div>
-      <div class="row">
-        <label>Nº difusores (1-4)</label>
-        <input type="number" id="numDifusores" value="2" step="1" min="1" max="4" />
-      </div>
+      <div class="row"><label>Nº difusores (1-4)</label><input type="number" id="numDifusores" value="2" step="1" min="1" max="4" /></div>
 
       <div class="dif-coords">
         <div class="row"><label>Dif. 1 X / Z</label>
@@ -125,19 +127,16 @@
     <!-- VISOR 3D -->
     <section class="viewport">
       <div id="canvas3d"></div>
-
       <div class="overlay-info">
         <span>🖱️ Arrastra para rotar · Rueda para zoom · <b>R</b> auto-rotar</span>
       </div>
-
       <div class="dimension-tags">
         <span class="tag tag-l" id="tagL">L: 7.10 m</span>
         <span class="tag tag-wa" id="tagWA">A: 3.30 m</span>
         <span class="tag tag-wb" id="tagWB">B: 1.80 m</span>
         <span class="tag tag-h" id="tagH">H: 2.10 m</span>
       </div>
-
-      <div class="shape-badge" id="shapeBadge">Trapecio (cateto recto)</div>
+      <div class="shape-badge" id="shapeBadge">Polígono libre</div>
       <div class="difusor-badge" id="difusorBadge">🌀 Difusor: —</div>
     </section>
 
