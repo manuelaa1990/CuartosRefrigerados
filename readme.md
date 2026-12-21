@@ -1,31 +1,67 @@
 # 🧊 Calculadora 3D de Cuartos Refrigerados
 
-App web interactiva con **visualización 3D en tiempo real** usando Three.js.
-Calcula carga térmica, espesor de aislamiento y dimensionamiento básico.
+App web interactiva con **planta editable**, **visor 3D en tiempo real** (Three.js) y cálculo de carga térmica, espesor de aislamiento y dimensionamiento básico de difusores. Pensada para espacios reales, que no siempre son simétricos.
+
+Sitio publicado: https://manuelaa1990.github.io/CuartosRefrigerados/
 
 ## ✨ Características
 
-- **Cuadro 3D dinámico** que se redimensiona al cambiar medidas
-- Rotación orbital con mouse (drag) y zoom (rueda)
-- Auto-rotación (tecla **R** para activar/desactivar)
-- Etiquetas de dimensiones en vivo (L, A, H)
-- Cálculo instantáneo al cambiar cualquier parámetro
-- Resultados en **W, kW, BTU/h, TR, kcal/h**
-- Puerta y evaporador representados en el modelo
-- Partículas de "frío" para efecto visual
+- **Dibuja la planta real del cuarto** en el minimapa:
+  - Arrastra los vértices para dar la forma (rectángulo, trapecio asimétrico, L, polígonos irregulares…).
+  - **Doble clic en un lado** agrega un vértice; **doble clic en un vértice** lo quita (mínimo 3).
+  - Plantillas rápidas: **Rectángulo**, **Trapecio**, **Forma en L** y **Reiniciar**.
+- **Distancias reales por pared**: escribe los metros medidos de cada lado. El dibujo se ajusta a esas medidas (la forma/ángulos sale del dibujo; los metros mandan) y el cálculo usa esa geometría.
+  - Si una medida es imposible (una pared más larga que la suma del resto, o paredes que se cruzan) se avisa y no se rompe el dibujo.
+- **Cotas en vivo** en el minimapa y en el 3D (largo de cada pared, H), más área y perímetro.
+- **Visor 3D sincronizado**: rotación con el mouse, zoom con la rueda, auto-rotación con la tecla **R**, y botón **🎯 Centrar vista** (la cámara ya no se reinicia al cambiar un dato).
+- **Puertas** por pared (se elige el lado y la posición a lo largo de ella).
+- **Difusores** (bajo perfil, techo biflujo, evaporador de piso, tobera). Los que quedan fuera de la planta se marcan y **no** se cuentan en el cálculo.
+- **Cálculo instantáneo** al cambiar cualquier parámetro.
+- Resultados en **W, kW, BTU/h, TR y kcal/h**, con avisos de velocidad, alcance y espesor.
 
 ## 🚀 Uso
 
 1. Clona el repo o descarga los archivos.
-2. Abre `index.html` en un navegador moderno.
-3. Cambia las medidas y observa el cuadro 3D en vivo.
+2. Abre `index.html` en un navegador moderno (requiere internet: Three.js se carga desde CDN).
+3. Dibuja la planta y escribe las medidas reales de cada pared.
+4. Ajusta condiciones térmicas, aislamiento y producto: los resultados se recalculan solos.
 
 ### Publicar en GitHub Pages
 
-```bash
-git init
-git add .
-git commit -m "Calculadora 3D cuartos refrigerados"
-git branch -M main
-git remote add origin https://github.com/tuusuario/cuartos-refrigerados-3d.git
-git push -u origin main
+El repo ya está publicado en `https://manuelaa1990.github.io/CuartosRefrigerados/`. Para actualizarlo basta con subir los cambios a la rama `main` (Settings → Pages → Deploy from a branch → `main` / `/`).
+
+## 🧮 Criterios del cálculo
+
+| Concepto | Criterio |
+|---|---|
+| Transmisión | `U = λ / e` sobre `2·Área + Perímetro·H` |
+| Aislamiento | λ del material elegido (0.022 – 0.040 W/m·K) |
+| Infiltración | 0.5 renovaciones/hora fijas; sensible + latente con humedades interior/exterior |
+| Producto | sensible con cp del producto desde la **temperatura de entrada** hasta la interior + **calor latente de congelación** (≈334 kJ/kg) solo si cruza 0 °C |
+| Personas | 270 W por persona |
+| Iluminación | potencia × horas/día, prorrateada a 24 h |
+| Motores | 100 % de la potencia eléctrica declarada dentro del recinto |
+| Seguridad | porcentaje indicado sobre la carga total |
+| Espesor recomendado | `e = λ·ΔT / 9 W/m²`, redondeado a múltiplos de 25 mm (50–300 mm) |
+| Caudal de aire | `Q / (ρ·cp·ΔT aire)` |
+| Alcance (throw) | heurística por tipo de difusor y velocidad (estimación, no dato de fabricante) |
+| Capacidad útil | 160 kg/m³ de volumen |
+
+### Limitaciones (cálculo orientativo)
+
+- No modela respiración de frutas/verduras, apertura de puertas, radiación solar ni ganancias por suelo/cielo raso.
+- La infiltración usa 0.5 renovaciones/hora fijas; ajústalo en tu caso real.
+- El alcance del difusor es una aproximación: usa la ficha técnica del fabricante.
+- **Verifica con software especializado (CoolPack, Bitzer, Danfoss) y la normativa local antes de comprar equipos.**
+
+## 🗂️ Estructura
+
+```
+index.html          Estructura de la interfaz
+styles.css          Tema y maquetación (3 columnas, responsive)
+js/nucleo.js        Constantes, estado, geometría del polígono y solver de distancias
+js/minimapa.js      Editor de planta sobre canvas (dibujo, cotas, arrastrar/agregar/quitar)
+js/escena3d.js      Visor Three.js (cuarto, puertas, difusores, etiquetas, partículas)
+js/calculo.js       Carga térmica, difusores y pintado de resultados
+js/main.js          Lectura de inputs, lista de lados, puertas y eventos
+```

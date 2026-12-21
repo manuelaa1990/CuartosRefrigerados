@@ -3,7 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>🧊 Cuarto Frío 3D - Forma y medidas sincronizadas</title>
+  <meta name="description" content="Calculadora de cuartos fríos con planta editable: dibuja la forma real, ingresa las distancias de cada pared y obtén la carga térmica." />
+  <title>🧊 Cuarto Frío 3D — Planta editable y carga térmica</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='26' font-size='26'%3E%F0%9F%A7%8A%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="styles.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -11,50 +13,61 @@
 <body>
   <header>
     <h1>🧊 Cuarto Frío 3D</h1>
-    <p>Mini-mapa y 3D sincronizados con las dimensiones térmicas</p>
+    <p>Dibuja la planta real · ingresa las distancias de cada pared · cálculo térmico en vivo</p>
   </header>
 
   <main class="layout">
     <!-- PANEL IZQUIERDO -->
     <aside class="panel">
-      <h2>🗺️ Planta (forma del cuarto)</h2>
+      <h2>🗺️ Planta (dibuja la forma)</h2>
       <div class="minimap-wrap">
-        <canvas id="minimap" width="300" height="260"></canvas>
+        <canvas id="minimap" aria-label="Editor de planta del cuarto frío"></canvas>
+        <div class="minimap-tools">
+          <button type="button" id="btnRect">▭ Rectángulo</button>
+          <button type="button" id="btnTrapecio">⏢ Trapecio</button>
+          <button type="button" id="btnL">⌐ Forma en L</button>
+          <button type="button" id="btnAddVertice">➕ Vértice</button>
+          <button type="button" id="btnResetPlanta">↺ Reiniciar</button>
+        </div>
         <p class="hint-small">
-          🔵 La forma se genera con las dimensiones térmicas de abajo.<br>
-          Izquierda = <b>A</b> · Derecha = <b>B</b> · Arriba = pared inclinada.
+          <b>Arrastra</b> los vértices para dibujar la forma.<br>
+          <b>Doble clic</b> en un lado agrega un vértice · en un vértice lo quita.
         </p>
       </div>
 
-      <h2>📐 Dimensiones para cálculo térmico</h2>
-      <div class="row">
-        <label>Largo L (m)</label>
-        <input type="number" id="largo" value="7.10" step="0.05" min="0.5" max="50" />
-      </div>
-      <div class="row">
-        <label>Ancho izq. A (m)</label>
-        <input type="number" id="anchoA" value="3.30" step="0.05" min="0.5" max="30" />
-      </div>
-      <div class="row">
-        <label>Ancho der. B (m)</label>
-        <input type="number" id="anchoB" value="1.80" step="0.05" min="0.5" max="30" />
-      </div>
-      <div class="row">
-        <label>Alto / Techo H (m)</label>
-        <input type="number" id="alto" value="2.10" step="0.05" min="0.5" max="15" />
-      </div>
+      <h2>📏 Distancias reales de cada pared (m)</h2>
+      <div id="ladosList" class="lados-list"></div>
       <p class="hint-small">
-        💡 Si <b>A = B</b> → rectangular.<br>
-        Si <b>A ≠ B</b> → trapecio con pared superior inclinada.
+        Escribe las medidas reales: el dibujo se ajusta a ellas y el cálculo usa esos metros.
       </p>
+      <p class="warn" id="avisoPlanta" hidden></p>
+
+      <div class="row">
+        <label for="alto">Alto / Techo H (m)</label>
+        <input type="number" id="alto" value="2.10" step="0.05" min="0.5" max="15" inputmode="decimal" />
+      </div>
 
       <h2>🚪 Puertas</h2>
-      <div class="row"><label>Puerta izq. Z</label><input type="number" id="puertaIzqZ" value="0" step="0.1" /></div>
-      <div class="row"><label>Puerta der. Z</label><input type="number" id="puertaDerZ" value="0" step="0.1" /></div>
+      <div class="row">
+        <label for="puerta1Lado">Puerta 1 · pared</label>
+        <select id="puerta1Lado"></select>
+      </div>
+      <div class="row">
+        <label for="puerta1Pos">Puerta 1 · posición (m)</label>
+        <input type="number" id="puerta1Pos" value="0" step="0.1" inputmode="decimal" />
+      </div>
+      <div class="row">
+        <label for="puerta2Lado">Puerta 2 · pared</label>
+        <select id="puerta2Lado"></select>
+      </div>
+      <div class="row">
+        <label for="puerta2Pos">Puerta 2 · posición (m)</label>
+        <input type="number" id="puerta2Pos" value="0" step="0.1" inputmode="decimal" />
+      </div>
 
       <h2>🌀 Difusores</h2>
       <div class="row">
-        <label>Tipo</label>
+        <label for="tipoDifusor">Tipo</label>
         <select id="tipoDifusor">
           <option value="bajoperfil" selected>Bajo perfil techo (frontal)</option>
           <option value="biflujo">Techo biflujo</option>
@@ -62,32 +75,44 @@
           <option value="tobera">Tobera rotacional</option>
         </select>
       </div>
-      <div class="row"><label>Nº difusores (1-4)</label><input type="number" id="numDifusores" value="2" step="1" min="1" max="4" /></div>
-
-      <div class="row"><label>Dif. 1 X / Z</label>
-        <div class="pair"><input type="number" id="dif1X" value="-1.5" step="0.1" /><input type="number" id="dif1Z" value="0" step="0.1" /></div>
+      <div class="row">
+        <label for="numDifusores">Nº difusores (1-4)</label>
+        <input type="number" id="numDifusores" value="2" step="1" min="1" max="4" />
       </div>
-      <div class="row"><label>Dif. 2 X / Z</label>
-        <div class="pair"><input type="number" id="dif2X" value="1.5" step="0.1" /><input type="number" id="dif2Z" value="0" step="0.1" /></div>
+      <div class="row">
+        <label for="dif1X">Dif. 1 X / Y (m)</label>
+        <div class="pair"><input type="number" id="dif1X" value="-1.5" step="0.1" inputmode="decimal" /><input type="number" id="dif1Y" value="0" step="0.1" inputmode="decimal" /></div>
       </div>
-      <div class="row"><label>Dif. 3 X / Z</label>
-        <div class="pair"><input type="number" id="dif3X" value="0" step="0.1" /><input type="number" id="dif3Z" value="0" step="0.1" /></div>
+      <div class="row">
+        <label for="dif2X">Dif. 2 X / Y (m)</label>
+        <div class="pair"><input type="number" id="dif2X" value="1.5" step="0.1" inputmode="decimal" /><input type="number" id="dif2Y" value="0" step="0.1" inputmode="decimal" /></div>
       </div>
-      <div class="row"><label>Dif. 4 X / Z</label>
-        <div class="pair"><input type="number" id="dif4X" value="0" step="0.1" /><input type="number" id="dif4Z" value="0" step="0.1" /></div>
+      <div class="row">
+        <label for="dif3X">Dif. 3 X / Y (m)</label>
+        <div class="pair"><input type="number" id="dif3X" value="0" step="0.1" inputmode="decimal" /><input type="number" id="dif3Y" value="0" step="0.1" inputmode="decimal" /></div>
       </div>
-
-      <div class="row"><label>Velocidad (m/s)</label><input type="number" id="velDifusor" value="2.5" step="0.1" min="1" max="6" /></div>
-      <div class="row"><label>ΔT aire (K)</label><input type="number" id="deltaTaire" value="6" step="0.5" min="3" max="12" /></div>
+      <div class="row">
+        <label for="dif4X">Dif. 4 X / Y (m)</label>
+        <div class="pair"><input type="number" id="dif4X" value="0" step="0.1" inputmode="decimal" /><input type="number" id="dif4Y" value="0" step="0.1" inputmode="decimal" /></div>
+      </div>
+      <div class="row">
+        <label for="velDifusor">Velocidad (m/s)</label>
+        <input type="number" id="velDifusor" value="2.5" step="0.1" min="0.5" max="10" inputmode="decimal" />
+      </div>
+      <div class="row">
+        <label for="deltaTaire">ΔT aire (K)</label>
+        <input type="number" id="deltaTaire" value="6" step="0.5" min="1" max="20" inputmode="decimal" />
+      </div>
 
       <h2>🌡️ Condiciones térmicas</h2>
-      <div class="row"><label>Temp. interior (°C)</label><input type="number" id="tint" value="2" step="0.5" /></div>
-      <div class="row"><label>Temp. exterior (°C)</label><input type="number" id="text" value="30" step="0.5" /></div>
-      <div class="row"><label>Humedad (%)</label><input type="number" id="hr" value="60" step="1" min="0" max="100" /></div>
+      <div class="row"><label for="tint">Temp. interior (°C)</label><input type="number" id="tint" value="2" step="0.5" inputmode="decimal" /></div>
+      <div class="row"><label for="text">Temp. exterior (°C)</label><input type="number" id="text" value="30" step="0.5" inputmode="decimal" /></div>
+      <div class="row"><label for="hr">Humedad exterior (%)</label><input type="number" id="hr" value="60" step="1" min="0" max="100" /></div>
+      <div class="row"><label for="hrInt">Humedad interior (%)</label><input type="number" id="hrInt" value="90" step="1" min="0" max="100" /></div>
 
       <h2>🧱 Aislamiento</h2>
       <div class="row">
-        <label>Material</label>
+        <label for="aislamiento">Material</label>
         <select id="aislamiento">
           <option value="0.022">Poliuretano inyectado</option>
           <option value="0.025" selected>Poliuretano panel</option>
@@ -95,28 +120,29 @@
           <option value="0.040">Lana mineral</option>
         </select>
       </div>
-      <div class="row"><label>Espesor (mm)</label><input type="number" id="espesor" value="150" step="10" min="20" /></div>
+      <div class="row"><label for="espesor">Espesor (mm)</label><input type="number" id="espesor" value="150" step="10" min="20" max="500" /></div>
 
       <h2>📦 Producto y uso</h2>
       <div class="row">
-        <label>Producto</label>
+        <label for="producto">Producto</label>
         <select id="producto">
-          <option value="1.80">Frutas y verduras</option>
-          <option value="2.10" selected>Carne fresca</option>
-          <option value="1.90">Pescado fresco</option>
-          <option value="1.60">Lácteos</option>
-          <option value="1.55">Congelados</option>
-          <option value="0.00">Vacío</option>
+          <option value="1.80" data-lat="0">Frutas y verduras</option>
+          <option value="2.10" data-lat="0" selected>Carne fresca</option>
+          <option value="1.90" data-lat="0">Pescado fresco</option>
+          <option value="1.60" data-lat="0">Lácteos</option>
+          <option value="1.55" data-lat="334">Congelados</option>
+          <option value="0.00" data-lat="0">Vacío</option>
         </select>
       </div>
-      <div class="row"><label>Masa (kg/día)</label><input type="number" id="masa" value="500" step="10" min="0" /></div>
-      <div class="row"><label>Personas</label><input type="number" id="personas" value="2" min="0" /></div>
-      <div class="row"><label>Luces (h/día)</label><input type="number" id="luces" value="4" min="0" max="24" /></div>
-      <div class="row"><label>Pot. luz (W)</label><input type="number" id="potluz" value="100" min="0" /></div>
-      <div class="row"><label>Motores (W)</label><input type="number" id="motores" value="400" min="0" /></div>
-      <div class="row"><label>Seguridad (%)</label><input type="number" id="seguridad" value="15" min="0" max="50" /></div>
+      <div class="row"><label for="tempProducto">Temp. entrada producto (°C)</label><input type="number" id="tempProducto" value="20" step="1" inputmode="decimal" /></div>
+      <div class="row"><label for="masa">Masa (kg/día)</label><input type="number" id="masa" value="500" step="10" min="0" /></div>
+      <div class="row"><label for="personas">Personas</label><input type="number" id="personas" value="2" min="0" /></div>
+      <div class="row"><label for="luces">Luces (h/día)</label><input type="number" id="luces" value="4" min="0" max="24" /></div>
+      <div class="row"><label for="potluz">Pot. luz (W)</label><input type="number" id="potluz" value="100" min="0" /></div>
+      <div class="row"><label for="motores">Motores (W)</label><input type="number" id="motores" value="400" min="0" /></div>
+      <div class="row"><label for="seguridad">Seguridad (%)</label><input type="number" id="seguridad" value="15" min="0" max="50" /></div>
 
-      <button id="btnCalcular">🔄 Recalcular</button>
+      <button type="button" id="btnCalcular">🔄 Recalcular</button>
     </aside>
 
     <!-- VISOR 3D -->
@@ -127,21 +153,26 @@
       </div>
       <div class="dimension-tags">
         <span class="tag tag-l" id="tagL">L: 7.10 m</span>
-        <span class="tag tag-wa" id="tagWA">A: 3.30 m</span>
-        <span class="tag tag-wb" id="tagWB">B: 1.80 m</span>
+        <span class="tag tag-wa" id="tagW">W: 3.30 m</span>
+        <span class="tag tag-wb" id="tagArea">Área: 18.1 m²</span>
         <span class="tag tag-h" id="tagH">H: 2.10 m</span>
       </div>
-      <div class="shape-badge" id="shapeBadge">Trapecio (cateto inclinado)</div>
+      <div class="shape-badge" id="shapeBadge">Trapecio</div>
       <div class="difusor-badge" id="difusorBadge">🌀 Difusor: —</div>
+      <button type="button" class="btn-centrar" id="btnCentrar">🎯 Centrar vista</button>
     </section>
 
     <!-- RESULTADOS -->
-    <aside class="panel results" id="resultados">
+    <aside class="panel results" id="resultados" aria-live="polite">
       <h2>📊 Resultados</h2>
       <p class="hint">Ingresa las dimensiones térmicas.</p>
     </aside>
   </main>
 
-  <script src="app.js"></script>
+  <script src="js/nucleo.js"></script>
+  <script src="js/minimapa.js"></script>
+  <script src="js/escena3d.js"></script>
+  <script src="js/calculo.js"></script>
+  <script src="js/main.js"></script>
 </body>
 </html>
