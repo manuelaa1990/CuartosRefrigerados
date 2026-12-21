@@ -3,70 +3,56 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>🧊 Cuarto Frío 3D - Dimensionamiento por Medidas y Paredes</title>
+  <title>🧊 Cuarto Frío 3D - Dibujo de Planta + Techo</title>
   <link rel="stylesheet" href="styles.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 </head>
 <body>
   <header>
-    <h1>🧊 Cuarto Frío 3D - Dimensionamiento Simple</h1>
-    <p>Medidas directas del plano + edición independiente por pared</p>
+    <h1>🧊 Cuarto Frío 3D - Dibujo de Planta</h1>
+    <p>Dibuja las paredes en el mini-mapa · ingresa solo el techo (alto) · 3D sin rotación automática</p>
   </header>
 
   <main class="layout">
     <!-- PANEL IZQUIERDO -->
     <aside class="panel">
-      <h2>📐 Medidas principales (m)</h2>
+      <h2>📐 Techo y altura</h2>
       <div class="row">
-        <label>Largo total L</label>
-        <input type="number" id="largo" value="7.10" step="0.05" min="1" max="40" />
-      </div>
-      <div class="row">
-        <label>Ancho izquierdo A</label>
-        <input type="number" id="anchoA" value="3.30" step="0.05" min="0.5" max="20" />
-      </div>
-      <div class="row">
-        <label>Ancho derecho B</label>
-        <input type="number" id="anchoB" value="1.80" step="0.05" min="0.5" max="20" />
-      </div>
-      <div class="row">
-        <label>Alto H</label>
-        <input type="number" id="alto" value="2.10" step="0.05" min="0.5" max="10" />
+        <label>Alto / Techo H (m)</label>
+        <input type="number" id="alto" value="2.10" step="0.05" min="0.5" max="15" />
       </div>
       <p class="hint-small">
-        💡 Si <b>A = B</b> → rectangular.<br>
-        Si <b>A ≠ B</b> → trapecio con pared superior inclinada.<br>
-        Con estos 4 valores ya tienes el cuarto exacto de tu plano.
+        💡 La planta se dibuja en el mini-mapa.<br>
+        El largo y los anchos se calculan automáticamente.
       </p>
 
-      <h2>🧱 Ajuste individual por pared</h2>
-      <div class="row">
-        <label>Pared a editar</label>
-        <select id="paredSelect">
-          <option value="superior" selected>Pared superior (inclinada)</option>
-          <option value="inferior">Pared inferior (recta)</option>
-          <option value="izquierda">Pared izquierda (A)</option>
-          <option value="derecha">Pared derecha (B)</option>
-        </select>
-      </div>
-
-      <div id="panelPared">
-        <!-- Se rellena dinámicamente según la pared elegida -->
-      </div>
-
-      <h2>🗺️ Mini-mapa (planta)</h2>
+      <h2>🗺️ Dibujo de planta (arrastra puntos)</h2>
       <div class="minimap-wrap">
-        <canvas id="minimap" width="280" height="240"></canvas>
+        <canvas id="minimap" width="300" height="260"></canvas>
+        <div class="mini-controls">
+          <button id="btnAddVertice" class="mini-btn">＋ Añadir vértice</button>
+          <button id="btnQuitarVertice" class="mini-btn">－ Quitar último</button>
+          <button id="btnResetForma" class="mini-btn">↺ Ejemplo trapecio</button>
+        </div>
         <p class="hint-small">
-          🔵 Arrastra los <b>puntos</b> de cada pared o el <b>tirador verde</b> (mueve solo esa pared).<br>
-          🟧 Puertas · 🟪 Difusores
+          🔵 Arrastra los <b>vértices</b> para dar forma.<br>
+          🟧 Puertas · 🟪 Difusores<br>
+          Rueda del mouse: zoom
         </p>
       </div>
 
+      <h2>📏 Dimensiones calculadas</h2>
+      <div class="row"><label>Largo L</label><input type="text" id="dispL" readonly /></div>
+      <div class="row"><label>Ancho izq. A</label><input type="text" id="dispA" readonly /></div>
+      <div class="row"><label>Ancho der. B</label><input type="text" id="dispB" readonly /></div>
+      <div class="row"><label>Área planta</label><input type="text" id="dispArea" readonly /></div>
+      <div class="row"><label>Perímetro</label><input type="text" id="dispPerim" readonly /></div>
+      <div class="row"><label>Volumen</label><input type="text" id="dispVol" readonly /></div>
+
       <h2>🚪 Puertas</h2>
-      <div class="row"><label>Puerta izq. Z (m)</label><input type="number" id="puertaIzqZ" value="0" step="0.1" /></div>
-      <div class="row"><label>Puerta der. Z (m)</label><input type="number" id="puertaDerZ" value="0" step="0.1" /></div>
+      <div class="row"><label>Puerta izq. Z</label><input type="number" id="puertaIzqZ" value="0" step="0.1" /></div>
+      <div class="row"><label>Puerta der. Z</label><input type="number" id="puertaDerZ" value="0" step="0.1" /></div>
 
       <h2>🌀 Difusores</h2>
       <div class="row">
@@ -78,10 +64,7 @@
           <option value="tobera">Tobera rotacional</option>
         </select>
       </div>
-      <div class="row">
-        <label>Nº difusores (1-4)</label>
-        <input type="number" id="numDifusores" value="1" step="1" min="1" max="4" />
-      </div>
+      <div class="row"><label>Nº difusores (1-4)</label><input type="number" id="numDifusores" value="2" step="1" min="1" max="4" /></div>
 
       <div class="row"><label>Dif. 1 X / Z</label>
         <div class="pair"><input type="number" id="dif1X" value="-1.5" step="0.1" /><input type="number" id="dif1Z" value="0" step="0.1" /></div>
@@ -142,22 +125,22 @@
     <section class="viewport">
       <div id="canvas3d"></div>
       <div class="overlay-info">
-        <span>🖱️ Arrastra para rotar · Rueda para zoom · <b>R</b> auto-rotar</span>
+        <span>🖱️ Arrastra para rotar · Rueda para zoom · <b>R</b> activar/desactivar giro</span>
       </div>
       <div class="dimension-tags">
-        <span class="tag tag-l" id="tagL">L: 7.10 m</span>
-        <span class="tag tag-wa" id="tagWA">A: 3.30 m</span>
-        <span class="tag tag-wb" id="tagWB">B: 1.80 m</span>
+        <span class="tag tag-l" id="tagL">L: —</span>
+        <span class="tag tag-wa" id="tagWA">A: —</span>
+        <span class="tag tag-wb" id="tagWB">B: —</span>
         <span class="tag tag-h" id="tagH">H: 2.10 m</span>
       </div>
-      <div class="shape-badge" id="shapeBadge">Trapecio (cateto inclinado)</div>
+      <div class="shape-badge" id="shapeBadge">Polígono dibujado</div>
       <div class="difusor-badge" id="difusorBadge">🌀 Difusor: —</div>
     </section>
 
     <!-- RESULTADOS -->
     <aside class="panel results" id="resultados">
       <h2>📊 Resultados</h2>
-      <p class="hint">Ingresa los datos para calcular.</p>
+      <p class="hint">Dibuja la planta en el mini-mapa y calcula.</p>
     </aside>
   </main>
 
