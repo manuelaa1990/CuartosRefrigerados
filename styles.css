@@ -62,6 +62,11 @@ header p { color: var(--muted); font-size: .8rem; margin-top: .15rem; }
   border: 1px solid var(--border); background: #0b1120; color: var(--text);
   font-size: .78rem; transition: .15s;
 }
+.row input[readonly] {
+  color: var(--accent);
+  background: #0f1c33;
+  cursor: default;
+}
 .row input:focus, .row select:focus {
   outline: none; border-color: var(--accent);
   box-shadow: 0 0 0 2px rgba(56,189,248,.25);
@@ -81,8 +86,19 @@ header p { color: var(--muted); font-size: .8rem; margin-top: .15rem; }
 }
 #minimap {
   width: 100%; height: auto; display: block;
-  cursor: pointer; border-radius: 4px;
+  cursor: crosshair; border-radius: 4px;
   touch-action: none;
+}
+.mini-controls {
+  display: flex; gap: .3rem; margin-top: .5rem; flex-wrap: wrap;
+  justify-content: center;
+}
+.mini-btn {
+  flex: 1; min-width: 80px;
+  margin-top: 0 !important;
+  padding: .35rem .4rem !important;
+  font-size: .7rem !important;
+  border-radius: 6px !important;
 }
 
 button {
