@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>🧊 Cuarto Frío 3D - Forma libre + Dimensiones térmicas</title>
+  <title>🧊 Cuarto Frío 3D - Forma y medidas sincronizadas</title>
   <link rel="stylesheet" href="styles.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -11,23 +11,18 @@
 <body>
   <header>
     <h1>🧊 Cuarto Frío 3D</h1>
-    <p>Dibuja la forma en el mini-mapa · ingresa las dimensiones para el cálculo térmico</p>
+    <p>Mini-mapa y 3D sincronizados con las dimensiones térmicas</p>
   </header>
 
   <main class="layout">
     <!-- PANEL IZQUIERDO -->
     <aside class="panel">
-      <h2>🗺️ Forma del cuarto (dibujo libre)</h2>
+      <h2>🗺️ Planta (forma del cuarto)</h2>
       <div class="minimap-wrap">
         <canvas id="minimap" width="300" height="260"></canvas>
-        <div class="mini-controls">
-          <button id="btnAddVertice" class="mini-btn">＋ Vértice</button>
-          <button id="btnQuitarVertice" class="mini-btn">－ Quitar</button>
-          <button id="btnResetForma" class="mini-btn">↺ Trapecio</button>
-        </div>
         <p class="hint-small">
-          🔵 Arrastra los vértices para dar forma.<br>
-          Solo define la <b>geometría visual</b>. Las medidas para cálculo se ingresan abajo.
+          🔵 La forma se genera con las dimensiones térmicas de abajo.<br>
+          Izquierda = <b>A</b> · Derecha = <b>B</b> · Arriba = pared inclinada.
         </p>
       </div>
 
@@ -49,8 +44,8 @@
         <input type="number" id="alto" value="2.10" step="0.05" min="0.5" max="15" />
       </div>
       <p class="hint-small">
-        💡 Si <b>A = B</b> → rectangular. Si <b>A ≠ B</b> → trapecio.<br>
-        El área, perímetro y volumen se calculan automáticamente con estos datos.
+        💡 Si <b>A = B</b> → rectangular.<br>
+        Si <b>A ≠ B</b> → trapecio con pared superior inclinada.
       </p>
 
       <h2>🚪 Puertas</h2>
@@ -136,14 +131,14 @@
         <span class="tag tag-wb" id="tagWB">B: 1.80 m</span>
         <span class="tag tag-h" id="tagH">H: 2.10 m</span>
       </div>
-      <div class="shape-badge" id="shapeBadge">Forma libre</div>
+      <div class="shape-badge" id="shapeBadge">Trapecio (cateto inclinado)</div>
       <div class="difusor-badge" id="difusorBadge">🌀 Difusor: —</div>
     </section>
 
     <!-- RESULTADOS -->
     <aside class="panel results" id="resultados">
       <h2>📊 Resultados</h2>
-      <p class="hint">Dibuja la forma e ingresa las dimensiones.</p>
+      <p class="hint">Ingresa las dimensiones térmicas.</p>
     </aside>
   </main>
 
