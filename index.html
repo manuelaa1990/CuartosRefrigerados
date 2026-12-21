@@ -3,15 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>🧊 Cuarto Frío 3D - Trapezoidal (Cateto Recto)</title>
+  <title>🧊 Cuarto Frío 3D - Trapezoidal (Difusores y Puertas Editables)</title>
   <link rel="stylesheet" href="styles.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 </head>
 <body>
   <header>
-    <h1>🧊 Cuarto Frío 3D (Geometría Trapezoidal / Cateto Inclinado)</h1>
-    <p>Ingresa 7.10 × (3.30 / 1.80) × 2.10 y verás exactamente tu plano</p>
+    <h1>🧊 Cuarto Frío 3D (Geometría Trapezoidal + Difusores/Puertas editables)</h1>
+    <p>Ingresa 7.10 × (3.30 / 1.80) × 2.10 · arrastra puertas y difusores en el mini-mapa</p>
   </header>
 
   <main class="layout">
@@ -31,12 +31,89 @@
         <input type="number" id="anchoB" value="1.80" step="0.1" min="0.5" max="20" />
       </div>
       <p class="hint-small">
-        💡 Lados paralelos: <b>A</b> (izquierda) y <b>B</b> (derecha).<br>
-        La unión superior es una <b>recta inclinada continua</b> (cateto).
+        💡 La unión superior es una <b>recta inclinada continua</b> (cateto).
       </p>
       <div class="row">
         <label>Alto H (m)</label>
         <input type="number" id="alto" value="2.10" step="0.1" min="0.5" max="10" />
+      </div>
+
+      <h2>🗺️ Mini-mapa (arrastra)</h2>
+      <div class="minimap-wrap">
+        <canvas id="minimap" width="260" height="220"></canvas>
+        <p class="hint-small">
+          🟧 Puertas · 🟪 Difusores. Arrastra con el mouse.
+        </p>
+      </div>
+
+      <h2>🚪 Puertas</h2>
+      <div class="row">
+        <label>Puerta izq. X (m)</label>
+        <input type="number" id="puertaIzqX" value="0" step="0.1" />
+      </div>
+      <div class="row">
+        <label>Puerta izq. Z (m)</label>
+        <input type="number" id="puertaIzqZ" value="0" step="0.1" />
+      </div>
+      <div class="row">
+        <label>Puerta der. X (m)</label>
+        <input type="number" id="puertaDerX" value="0" step="0.1" />
+      </div>
+      <div class="row">
+        <label>Puerta der. Z (m)</label>
+        <input type="number" id="puertaDerZ" value="0" step="0.1" />
+      </div>
+
+      <h2>🌀 Difusores</h2>
+      <div class="row">
+        <label>Tipo de difusor</label>
+        <select id="tipoDifusor">
+          <option value="bajoperfil" selected>Bajo perfil techo (frontal)</option>
+          <option value="biflujo">Techo biflujo</option>
+          <option value="piso">Evaporador piso 2 ventiladores</option>
+          <option value="tobera">Tobera rotacional</option>
+        </select>
+      </div>
+      <div class="row">
+        <label>Nº difusores (1-4)</label>
+        <input type="number" id="numDifusores" value="2" step="1" min="1" max="4" />
+      </div>
+
+      <!-- Coordenadas de difusores (4 fijos para simplificar UI) -->
+      <div class="dif-coords">
+        <div class="row"><label>Dif. 1 X / Z</label>
+          <div class="pair">
+            <input type="number" id="dif1X" value="-2.0" step="0.1" />
+            <input type="number" id="dif1Z" value="0.5" step="0.1" />
+          </div>
+        </div>
+        <div class="row"><label>Dif. 2 X / Z</label>
+          <div class="pair">
+            <input type="number" id="dif2X" value="2.0" step="0.1" />
+            <input type="number" id="dif2Z" value="-0.2" step="0.1" />
+          </div>
+        </div>
+        <div class="row"><label>Dif. 3 X / Z</label>
+          <div class="pair">
+            <input type="number" id="dif3X" value="0" step="0.1" />
+            <input type="number" id="dif3Z" value="0" step="0.1" />
+          </div>
+        </div>
+        <div class="row"><label>Dif. 4 X / Z</label>
+          <div class="pair">
+            <input type="number" id="dif4X" value="0" step="0.1" />
+            <input type="number" id="dif4Z" value="0" step="0.1" />
+          </div>
+        </div>
+      </div>
+
+      <div class="row">
+        <label>Velocidad descarga (m/s)</label>
+        <input type="number" id="velDifusor" value="2.5" step="0.1" min="1" max="6" />
+      </div>
+      <div class="row">
+        <label>ΔT del aire (K)</label>
+        <input type="number" id="deltaTaire" value="6" step="0.5" min="3" max="12" />
       </div>
 
       <h2>🌡️ Condiciones térmicas</h2>
@@ -103,29 +180,6 @@
       <div class="row">
         <label>Seguridad (%)</label>
         <input type="number" id="seguridad" value="15" min="0" max="50" />
-      </div>
-
-      <h2>🌀 Evaporador / Difusor</h2>
-      <div class="row">
-        <label>Tipo de difusor</label>
-        <select id="tipoDifusor">
-          <option value="rejilla" selected>Unidad piso 2 ventiladores</option>
-          <option value="tobera">Tobera rotacional</option>
-          <option value="panel">Panel perforado</option>
-          <option value="lineal">Rejilla lineal</option>
-        </select>
-      </div>
-      <div class="row">
-        <label>Velocidad descarga (m/s)</label>
-        <input type="number" id="velDifusor" value="2.5" step="0.1" min="1" max="6" />
-      </div>
-      <div class="row">
-        <label>ΔT del aire (K)</label>
-        <input type="number" id="deltaTaire" value="6" step="0.5" min="3" max="12" />
-      </div>
-      <div class="row">
-        <label>Nº difusores (0=auto)</label>
-        <input type="number" id="numDifusores" value="1" step="1" min="0" max="20" />
       </div>
 
       <button id="btnCalcular">🔄 Recalcular</button>
