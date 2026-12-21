@@ -130,7 +130,6 @@ function init3D() {
   renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setSize(w, h);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  // ❌ Sin sombras
   renderer.shadowMap.enabled = false;
   container.appendChild(renderer.domElement);
 
@@ -153,7 +152,6 @@ function init3D() {
   rim.position.set(-10, 6, -10);
   scene.add(rim);
 
-  // Solo grilla, sin plano de suelo con sombra/transparencia
   const grid = new THREE.GridHelper(60, 60, 0x334155, 0x1e293b);
   grid.position.y = -0.01;
   scene.add(grid);
@@ -248,37 +246,27 @@ function construirCuarto(verts, H) {
   });
   shape.closePath();
 
-  // PISO (opaco oscuro, sin sombras)
   const piso = new THREE.Mesh(
     new THREE.ShapeGeometry(shape),
     new THREE.MeshBasicMaterial({
-      color: 0x1e293b,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.85,
+      color: 0x1e293b, side: THREE.DoubleSide, transparent: true, opacity: 0.85,
     })
   );
   piso.rotation.x = -Math.PI / 2;
   piso.position.y = 0.01;
   cuartoGroup.add(piso);
 
-  // TECHO (muy sutil, sin sombreado)
   const techo = new THREE.Mesh(
     new THREE.ShapeGeometry(shape),
     new THREE.MeshBasicMaterial({
-      color: 0x0ea5e9,
-      transparent: true,
-      opacity: 0.10,
-      side: THREE.DoubleSide,
-      depthWrite: false,
+      color: 0x0ea5e9, transparent: true, opacity: 0.10,
+      side: THREE.DoubleSide, depthWrite: false,
     })
   );
   techo.rotation.x = -Math.PI / 2;
   techo.position.y = H;
   cuartoGroup.add(techo);
 
-  // ❌ Se eliminó la extrusión translúcida de paredes con transmisión y sombras
-  // Solo dejamos las aristas del polígono + columnas verticales
   agregarAristasLimpias(vertsCentrados, H);
   agregarPuertas(vertsCentrados, verts, H);
   agregarDifusores(vertsCentrados, verts, H);
@@ -303,11 +291,8 @@ function agregarAristasLimpias(vertsCentrados, H) {
   for (let i = 0; i < n; i++) {
     const [x1, z1] = vertsCentrados[i];
     const [x2, z2] = vertsCentrados[(i + 1) % n];
-    // Base inferior
     points.push(new THREE.Vector3(x1, 0.02, z1), new THREE.Vector3(x2, 0.02, z2));
-    // Base superior
     points.push(new THREE.Vector3(x1, H, z1), new THREE.Vector3(x2, H, z2));
-    // Verticales
     points.push(new THREE.Vector3(x1, 0.02, z1), new THREE.Vector3(x1, H, z1));
   }
   const geoLine = new THREE.BufferGeometry().setFromPoints(points);
@@ -370,7 +355,6 @@ function agregarDifusorBajoPerfil(x, z, H) {
     new THREE.MeshBasicMaterial({ color: 0x1e40af })
   );
   grupo.add(cuerpo);
-
   for (let i = 0; i < 4; i++) {
     const lama = new THREE.Mesh(
       new THREE.BoxGeometry(0.02, 0.02, 0.4),
@@ -399,7 +383,6 @@ function agregarDifusorBiflujo(x, z, H) {
     new THREE.MeshBasicMaterial({ color: 0x7c3aed })
   );
   grupo.add(cuerpo);
-
   for (let side = -1; side <= 1; side += 2) {
     for (let i = 0; i < 3; i++) {
       const lama = new THREE.Mesh(
@@ -443,21 +426,18 @@ function agregarDifusorTobera(x, z, H) {
 function agregarEvaporadorPiso(vertsCentrados, H) {
   const grupoEvap = new THREE.Group();
   const evapW = 1.6, evapD = 0.7, evapH = 0.45;
-
   const cuerpo = new THREE.Mesh(
     new THREE.BoxGeometry(evapW, evapH, evapD),
     new THREE.MeshBasicMaterial({ color: 0x1e40af })
   );
   cuerpo.position.set(0, evapH / 2, 0);
   grupoEvap.add(cuerpo);
-
   const marco = new THREE.Mesh(
     new THREE.BoxGeometry(evapW + 0.08, 0.05, evapD + 0.08),
     new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
   );
   marco.position.set(0, evapH + 0.025, 0);
   grupoEvap.add(marco);
-
   const radio = Math.min(evapD * 0.35, evapW * 0.18);
   const offsetX = evapW * 0.25;
   [-offsetX, offsetX].forEach((dx) => {
@@ -468,7 +448,6 @@ function agregarEvaporadorPiso(vertsCentrados, H) {
     anillo.rotation.x = Math.PI / 2;
     anillo.position.set(dx, evapH + 0.06, 0);
     grupoEvap.add(anillo);
-
     for (let i = 0; i < 4; i++) {
       const aspa = new THREE.Mesh(
         new THREE.BoxGeometry(radio * 1.6, 0.01, 0.06),
@@ -517,13 +496,10 @@ function agregarEtiquetasDimensiones(vertsCentrados, H, g) {
 
   const sL = hacerSpriteTexto(`L = ${g.largo.toFixed(2)} m`, "#38bdf8");
   sL.position.set(centerX, 0.35, minZc - 0.7); cuartoGroup.add(sL);
-
   const sA = hacerSpriteTexto(`A = ${g.anchoIzq.toFixed(2)} m`, "#22c55e");
   sA.position.set(minX - cx - 0.8, 0.35, 0); cuartoGroup.add(sA);
-
   const sB = hacerSpriteTexto(`B = ${g.anchoDer.toFixed(2)} m`, "#a855f7");
   sB.position.set(maxXc + 0.9, 0.35, 0); cuartoGroup.add(sB);
-
   const sH = hacerSpriteTexto(`H = ${H.toFixed(2)} m`, "#f59e0b");
   sH.position.set(maxXc + 0.8, H / 2, minZc - 0.5); cuartoGroup.add(sH);
 }
@@ -680,6 +656,7 @@ function calcular(verts, H) {
 //  MINI-MAPA INTERACTIVO
 // ============================================
 let arrastre = null;
+let infoArrastrePared = null; // guarda la referencia inicial para no acumular error
 
 function getTransformMinimap(canvas) {
   const verts = getVerticesActuales();
@@ -863,21 +840,47 @@ function buscarCercano(wx, wz) {
   return best;
 }
 
+// Mueve una pared (arista i → i+1) perpendicularmente a su dirección,
+// dejando las otras paredes en sus puntos de anclaje.
+// Devuelve los vértices nuevos.
+function moverParedIndependiente(verts, i, wx, wz) {
+  const a = verts[i];
+  const b = verts[(i + 1) % 4];
+
+  // Vector dirección de la pared
+  const dx = b[0] - a[0];
+  const dz = b[1] - a[1];
+  const len = Math.hypot(dx, dz) || 1e-6;
+  // Normal perpendicular
+  const nx = -dz / len;
+  const nz = dx / len;
+
+  // Proyección del delta del mouse sobre la normal
+  const mx = (a[0] + b[0]) / 2;
+  const mz = (a[1] + b[1]) / 2;
+  const deltaX = wx - mx;
+  const deltaZ = wz - mz;
+  const despl = deltaX * nx + deltaZ * nz;
+
+  // Movemos SOLO los dos vértices de esta pared en la dirección normal
+  const aNew = [clamp(a[0] + nx * despl, -20, 20), clamp(a[1] + nz * despl, -20, 20)];
+  const bNew = [clamp(b[0] + nx * despl, -20, 20), clamp(b[1] + nz * despl, -20, 20)];
+
+  const out = verts.map(v => [v[0], v[1]]);
+  out[i] = aNew;
+  out[(i + 1) % 4] = bNew;
+  return out;
+}
+
 function moverElemento(target, wx, wz) {
-  const verts = getVerticesActuales();
+  let verts = getVerticesActuales();
 
   if (target.tipo === "vertice") {
     const i = target.index;
     verts[i] = [clamp(wx, -20, 20), clamp(wz, -20, 20)];
     setVerticesInputs(verts);
   } else if (target.tipo === "pared") {
-    const i = target.index;
-    const a = verts[i];
-    const b = verts[(i + 1) % 4];
-    const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
-    const deltaX = wx - mx, deltaZ = wz - mz;
-    verts[i] = [clamp(a[0] + deltaX, -20, 20), clamp(a[1] + deltaZ, -20, 20)];
-    verts[(i + 1) % 4] = [clamp(b[0] + deltaX, -20, 20), clamp(b[1] + deltaZ, -20, 20)];
+    verts = moverParedIndependiente(verts, target.index, wx, wz);
     setVerticesInputs(verts);
   } else if (target.tipo === "puertaIzq") {
     const a = verts[3], b = verts[0];
@@ -922,6 +925,7 @@ function bindMinimap() {
     const target = buscarCercano(wx, wz);
     if (target) {
       arrastre = target;
+      infoArrastrePared = null;
       canvas.style.cursor = "grabbing";
       moverElemento(target, wx, wz);
     }
@@ -940,6 +944,7 @@ function bindMinimap() {
 
   window.addEventListener("mouseup", () => {
     arrastre = null;
+    infoArrastrePared = null;
     canvas.style.cursor = "default";
   });
 
