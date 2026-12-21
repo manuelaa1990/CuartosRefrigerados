@@ -538,4 +538,191 @@ function crearParticulasFrio(verts, H) {
     geo,
     new THREE.PointsMaterial({
       color: 0x93c5fd, size: 0.06,
-      transparent
+      transparent: true, opacity: 0.55, depthWrite: false,
+    })
+  );
+}
+
+// ============================================
+//  CÁLCULO TÉRMICO + RESULTADOS
+// ============================================
+function calcular() {
+  const L = parseFloat(document.getElementById("largo").value) || 5;
+  const anchoA = parseFloat(document.getElementById("anchoA").value) || 4;
+  const anchoB = parseFloat(document.getElementById("anchoB").value) || 4;
+  const H = parseFloat(document.getElementById("alto").value) || 2.5;
+  const Tint = parseFloat(document.getElementById("tint").value);
+  const Text = parseFloat(document.getElementById("text").value);
+  const HR = parseFloat(document.getElementById("hr").value);
+  const lambda = parseFloat(document.getElementById("aislamiento").value);
+  const espesor_m = (parseFloat(document.getElementById("espesor").value) || 100) / 1000;
+  const cpProd = parseFloat(document.getElementById("producto").value);
+  const masa = parseFloat(document.getElementById("masa").value);
+  const personas = parseFloat(document.getElementById("personas").value);
+  const horasLuz = parseFloat(document.getElementById("luces").value);
+  const potLuz = parseFloat(document.getElementById("potluz").value);
+  const motores = parseFloat(document.getElementById("motores").value);
+  const seg = (parseFloat(document.getElementById("seguridad").value) || 0) / 100;
+
+  const { esL, vertices } = getPoligonoPlanta(L, anchoA, anchoB);
+  const { area, perimetro } = areaPerimetro(vertices);
+  const volumen = area * H;
+  const areaEnvolvente = 2 * area + perimetro * H;
+
+  const U = lambda / espesor_m;
+  const Q_paredes = U * areaEnvolvente * (Text - Tint);
+  const caudal_kg_s = (volumen * 0.5 * RHO_AIRE) / 3600;
+  const Q_inf_sens = caudal_kg_s * CP_AIRE * 1000 * (Text - Tint);
+  const wExt = humedadAbs(Text, HR);
+  const wInt = humedadAbs(Tint, 90);
+  const Q_inf_lat = caudal_kg_s * (wExt - wInt) * H_LV * 1000;
+  const Q_producto = (masa * cpProd * Math.max(0, 20 - Tint) * 1000) / (24 * 3600);
+  const Q_personas = personas * CALOR_PERSONA;
+  const Q_luces = (potLuz * horasLuz) / 24;
+  const Q_motores = motores * CFM_A_W;
+
+  const Q_sens = Q_paredes + Q_inf_sens + Q_producto + Q_personas + Q_luces + Q_motores;
+  const Q_total = Q_sens + Q_inf_lat;
+  const Q_seg = Q_total * (1 + seg);
+
+  const kW = Q_seg / 1000;
+  const BTU_h = Q_seg * 3.412;
+  const TR = BTU_h / 12000;
+  const kcal_h = Q_seg * 0.86;
+
+  const deltaT = Text - Tint;
+  let espesorRec;
+  if (deltaT < 25) espesorRec = 75;
+  else if (deltaT < 40) espesorRec = 100;
+  else if (deltaT < 55) espesorRec = 125;
+  else espesorRec = 150;
+
+  // Datos del difusor
+  const dif = calcularCaudalYDifusores();
+
+  // Validación de velocidad y alcance
+  const velMin = 1.5, velMax = 3.5;
+  let alertaVel = "";
+  if (dif.velDif < velMin) alertaVel = "⚠️ Velocidad baja: riesgo de estratificación.";
+  else if (dif.velDif > velMax) alertaVel = "⚠️ Velocidad alta: ruido y corrientes de aire.";
+
+  // Reglas de alcance (throw ≈ 0.7-1.5 × dimensión perpendicular)
+  const dimPerp = Math.min(L, Math.max(anchoA, anchoB));
+  let alertaAlcance = "";
+  if (dif.alcance > dimPerp * 1.2) alertaAlcance = "⚠️ Alcance excesivo: posible cortocircuito.";
+  else if (dif.alcance < dimPerp * 0.3) alertaAlcance = "⚠️ Alcance corto: mala distribución.";
+
+  // Render
+  const r = document.getElementById("resultados");
+  r.innerHTML = `
+    <h2>📊 Resultados</h2>
+
+    <div class="section-title">Geometría</div>
+    <div class="result-item"><span>Forma</span><span>${esL ? "L (asimétrica)" : "Rectangular"}</span></div>
+    <div class="result-item"><span>Área en planta</span><span>${area.toFixed(2)} m²</span></div>
+    <div class="result-item"><span>Perímetro</span><span>${perimetro.toFixed(2)} m</span></div>
+    <div class="result-item"><span>Volumen</span><span>${volumen.toFixed(2)} m³</span></div>
+    <div class="result-item"><span>Superficie envolvente</span><span>${areaEnvolvente.toFixed(2)} m²</span></div>
+
+    <div class="section-title">Cargas térmicas</div>
+    <div class="result-item"><span>Transmisión paredes</span><span>${Q_paredes.toFixed(0)} W</span></div>
+    <div class="result-item"><span>Infiltración sensible</span><span>${Q_inf_sens.toFixed(0)} W</span></div>
+    <div class="result-item"><span>Infiltración latente</span><span>${Q_inf_lat.toFixed(0)} W</span></div>
+    <div class="result-item"><span>Producto</span><span>${Q_producto.toFixed(0)} W</span></div>
+    <div class="result-item"><span>Personas</span><span>${Q_personas.toFixed(0)} W</span></div>
+    <div class="result-item"><span>Iluminación</span><span>${Q_luces.toFixed(0)} W</span></div>
+    <div class="result-item"><span>Motores</span><span>${Q_motores.toFixed(0)} W</span></div>
+
+    <div class="total">
+      <div class="label">Carga total (+${(seg*100).toFixed(0)}% seguridad)</div>
+      <div class="big">${Q_seg.toFixed(0)} W</div>
+      <div class="sub">${kW.toFixed(2)} kW · ${BTU_h.toFixed(0)} BTU/h</div>
+      <div class="sub">${TR.toFixed(2)} TR · ${kcal_h.toFixed(0)} kcal/h</div>
+    </div>
+
+    <div class="section-title">🌀 Difusor / Evaporador</div>
+    <div class="result-item"><span>Tipo</span><span>${dif.tipo}</span></div>
+    <div class="result-item"><span>Caudal de aire</span><span>${dif.caudal_m3_h.toFixed(0)} m³/h</span></div>
+    <div class="result-item"><span>Caudal (m³/s)</span><span>${dif.caudal_m3_s.toFixed(3)} m³/s</span></div>
+    <div class="result-item"><span>Nº difusores</span><span>${dif.numDif}</span></div>
+    <div class="result-item"><span>Área descarga total</span><span>${dif.areaDescargaTotal.toFixed(3)} m²</span></div>
+    <div class="result-item"><span>Área por difusor</span><span>${dif.areaPorDifusor.toFixed(3)} m²</span></div>
+    <div class="result-item"><span>Lado equivalente</span><span>${(dif.ladoDifusor*100).toFixed(0)} cm</span></div>
+    <div class="result-item"><span>Velocidad descarga</span><span>${dif.velDif.toFixed(1)} m/s</span></div>
+    <div class="result-item"><span>Alcance (throw)</span><span>${dif.alcance.toFixed(1)} m</span></div>
+    <div class="result-item"><span>ΔT aire</span><span>${dif.deltaTaire.toFixed(1)} K</span></div>
+
+    ${alertaVel ? `<p class="warn">${alertaVel}</p>` : ""}
+    ${alertaAlcance ? `<p class="warn">${alertaAlcance}</p>` : ""}
+
+    <div class="section-title">Recomendaciones</div>
+    <div class="result-item"><span>Espesor rec.</span><span>${espesorRec} mm</span></div>
+    <div class="result-item"><span>ΔT int-ext</span><span>${deltaT.toFixed(1)} K</span></div>
+    <div class="result-item"><span>Vel. óptima</span><span>1.5 – 3.5 m/s</span></div>
+    <div class="result-item"><span>Throw óptimo</span><span>0.3–1.2 × dim</span></div>
+
+    <p class="warn">
+      ⚠️ Cálculo orientativo. Verifica con software especializado (CoolPack, Bitzer, Danfoss) 
+      y normativa local antes de comprar equipos.
+    </p>
+  `;
+
+  // Badge difusor
+  const badge = document.getElementById("difusorBadge");
+  badge.textContent = `🌀 ${dif.numDif} × ${dif.tipo} · ${dif.caudal_m3_h.toFixed(0)} m³/h`;
+  badge.classList.remove("difusor-ok", "difusor-warn");
+  if (dif.velDif >= velMin && dif.velDif <= velMax) badge.classList.add("difusor-ok");
+  else badge.classList.add("difusor-warn");
+
+  // Redibujar difusor en 3D
+  const { vertices: verts } = getPoligonoPlanta(L, anchoA, anchoB);
+  const cx = L / 2, cz = getPoligonoPlanta(L, anchoA, anchoB).W / 2;
+  const vertsCent = verts.map(([x, z]) => [x - cx, z - cz]);
+  dibujarDifusor(L, anchoA, anchoB, H, vertsCent);
+}
+
+// ============================================
+//  EVENTOS
+// ============================================
+function bindInputs() {
+  ["largo", "anchoA", "anchoB", "alto"].forEach(id => {
+    document.getElementById(id).addEventListener("input", () => {
+      const L = parseFloat(document.getElementById("largo").value) || 5;
+      const A = parseFloat(document.getElementById("anchoA").value) || 4;
+      const B = parseFloat(document.getElementById("anchoB").value) || 4;
+      const H = parseFloat(document.getElementById("alto").value) || 2.5;
+      construirCuarto(L, A, B, H);
+      calcular();
+    });
+  });
+
+  const otros = [
+    "tint", "text", "hr", "aislamiento", "espesor", "producto",
+    "masa", "personas", "luces", "potluz", "motores", "seguridad",
+    "tipoDifusor", "velDifusor", "deltaTaire", "numDifusores",
+  ];
+  otros.forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener("input", () => {
+      calcular();
+    });
+  });
+
+  document.getElementById("btnCalcular").addEventListener("click", () => {
+    const L = parseFloat(document.getElementById("largo").value) || 5;
+    const A = parseFloat(document.getElementById("anchoA").value) || 4;
+    const B = parseFloat(document.getElementById("anchoB").value) || 4;
+    const H = parseFloat(document.getElementById("alto").value) || 2.5;
+    construirCuarto(L, A, B, H);
+    calcular();
+  });
+}
+
+// ============================================
+//  INICIO
+// ============================================
+window.addEventListener("DOMContentLoaded", () => {
+  init3D();
+  bindInputs();
+});
