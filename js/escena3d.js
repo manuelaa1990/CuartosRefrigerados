@@ -213,6 +213,7 @@ function agregarDifusores(pts, H) {
 
   const mats = crearMaterialesEquipo();
   equipos.forEach((u) => {
+    if (u.fuera) return; // los equipos fuera de la planta no se dibujan en 3D
     const grupo = construirEquipo3D(u.eq, mats, true);
     grupo.position.set(u.x - cx, u.bottomY, u.z - cy);
     grupo.rotation.y = u.yaw;

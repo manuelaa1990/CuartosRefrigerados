@@ -128,10 +128,13 @@ function calcular(g, H) {
   const c = calcularCarga(g, H);
 
   /* ---------- equipo dimensionado a escala ---------- */
-  const eq = dimensionarEquipo(c.tipo, c.caudal_m3_h / c.nCalc, g, H);
-  const equipos = planEquipos(g, H, c.caudal_m3_h, c.tipo, c.numPedidos);
-  const nColocados = equipos.length;
-  const nVentiladores = equipos.reduce((s, u) => s + u.eq.nFans, 0);
+  const real = medidasRealesEquipo();
+  const eq = dimensionarEquipo(c.tipo, c.caudal_m3_h / c.nCalc, g, H, real);
+  const equipos = planEquipos(g, H, c.caudal_m3_h, c.tipo, c.numPedidos, real);
+  const colocados = equipos.filter((u) => !u.fuera);
+  const nColocados = colocados.length;
+  const nVentiladores = colocados.reduce((s, u) => s + u.eq.nFans, 0);
+  mostrarMedidasEquipo(eq);
 
   /* ---------- avisos ---------- */
   const avisos = [];
@@ -143,6 +146,7 @@ function calcular(g, H) {
   if (c.tipo !== "piso" && nColocados === 0) avisos.push("Ningún equipo queda dentro de la planta: coloca al menos uno.");
   if (eq.insuficiente) avisos.push(`Caudal alto para ${eq.corto}: añade más equipos o usa ventiladores de mayor caudal.`);
   if (eq.limitada) avisos.push("El equipo se redujo a escala para caber en el cuarto.");
+  if (eq.noCabe) avisos.push("Las medidas reales del equipo (L×A×F) no caben en el cuarto: revisa los valores.");
   if (c.espesor_mm < c.espRec * 0.9) avisos.push(`Espesor menor al recomendado (${c.espRec} mm): subirá la carga por paredes.`);
   if (g.desvioMax > 0.03) avisos.push("Las distancias escritas no coinciden con el dibujo; se usó la geometría resultante.");
   if (c.Text < c.Tint) avisos.push("La temperatura exterior es menor que la interior: revisa los datos.");
@@ -189,6 +193,7 @@ function calcular(g, H) {
 
     <div class="section-title">🌀 Evaporador dimensionado a escala</div>
     ${fila("Modelo", eq.etiqueta)}
+    ${fila("Medidas", eq.manual ? "Reales ingresadas (escala 1:1)" : "Automáticas (caudal y cuarto)")}
     ${fila("Equipos en planta", `${nColocados} de ${c.tipo === "piso" ? 1 : c.numPedidos} · ${nVentiladores} ventiladores`)}
     ${fila("Ventiladores por equipo", `${eq.nFans} por equipo`)}
     ${fila("Medidas por equipo", `${fmt(eq.L, 2)} × ${fmt(eq.A, 2)} × ${fmt(eq.P, 2)} m (L×A×F)`)}

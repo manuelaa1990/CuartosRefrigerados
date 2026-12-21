@@ -1,12 +1,14 @@
 /* ============================================================
    minimapa.js — editor de planta sobre canvas
    Arrastrar vértices · doble clic en lado = agregar · doble clic
-   en vértice = quitar. Las cotas muestran el largo real de cada lado.
+   en vértice = quitar · arrastrar equipos = fijar su lugar.
+   Las cotas muestran el largo real de cada lado.
    ============================================================ */
 
 const mini = {
   canvas: null, ctx: null, dpr: 1, w: 300, h: 260,
-  vista: null, drag: -1, hover: -1,
+  vista: null, drag: -1, hover: -1, hoverEq: -1, dragEq: -1,
+  equipos: [], eqOff: null,
 };
 
 function initMinimapa() {
@@ -27,8 +29,9 @@ function initMinimapa() {
   mini.canvas.addEventListener("pointerup", onMiniUp);
   mini.canvas.addEventListener("pointercancel", onMiniUp);
   mini.canvas.addEventListener("pointerleave", () => {
-    if (mini.drag < 0 && mini.hover !== -1) {
+    if (mini.drag < 0 && mini.dragEq < 0 && (mini.hover !== -1 || mini.hoverEq !== -1)) {
       mini.hover = -1;
+      mini.hoverEq = -1;
       mini.canvas.style.cursor = "crosshair";
       dibujarMinimapa(geometriaTermica(), true);
     }
@@ -209,6 +212,9 @@ function dibujarMinimapa(g, congelar) {
   try {
     equipos = equiposPlanta(g, estado.alto || 2.10);
   } catch (_) { equipos = []; }
+  const tipoEq = document.getElementById("tipoDifusor")?.value || "bajoperfil";
+  const eqArrastrable = tipoEq !== "piso";
+  mini.equipos = [];
 
   equipos.forEach((u) => {
     const eq = u.eq;
@@ -219,16 +225,25 @@ function dibujarMinimapa(g, congelar) {
     });
     const hx = eq.L / 2, hz = eq.P / 2;
     const corners = [pt(-hx, -hz), pt(hx, -hz), pt(hx, hz), pt(-hx, hz)];
+    const activo = eqArrastrable && (mini.dragEq === u.indice || mini.hoverEq === u.indice);
+    const fuera = !!u.fuera;
 
     ctx.beginPath();
     corners.forEach((p, i) => { if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); });
     ctx.closePath();
-    ctx.fillStyle = "rgba(168,85,247,0.26)";
+    ctx.fillStyle = fuera
+      ? "rgba(248,113,113,0.24)"
+      : activo ? "rgba(192,132,252,0.45)" : "rgba(168,85,247,0.26)";
     ctx.fill();
-    ctx.strokeStyle = "#c084fc";
-    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = fuera ? "#f87171" : activo ? "#fde68a" : "#c084fc";
+    ctx.lineWidth = activo ? 2.2 : 1.4;
+    if (fuera) ctx.setLineDash([4, 3]);
     ctx.stroke();
+    ctx.setLineDash([]);
 
+    mini.equipos.push({ indice: u.indice, corners, fuera });
+
+    const colorFrente = fuera ? "#f87171" : "#38bdf8";
     const rFan = (eq.D * 0.42) * mini.vista.escala;
     if (eq.tipo === "tobera") {
       const R = eq.D * 0.62;
@@ -260,7 +275,7 @@ function dibujarMinimapa(g, congelar) {
         // flecha de descarga de aire
         const a0 = pt(0, eq.P * fz);
         const a1 = pt(0, eq.P * (fz + (fz > 0 ? 0.34 : -0.34)));
-        ctx.strokeStyle = "#38bdf8";
+        ctx.strokeStyle = colorFrente;
         ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.moveTo(a0.x, a0.y); ctx.lineTo(a1.x, a1.y); ctx.stroke();
         const ang = Math.atan2(a1.y - a0.y, a1.x - a0.x);
@@ -274,7 +289,7 @@ function dibujarMinimapa(g, congelar) {
     }
 
     const c = pt(0, 0);
-    ctx.fillStyle = "#f5d0fe";
+    ctx.fillStyle = fuera ? "#fecaca" : "#f5d0fe";
     ctx.font = "bold 8px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -303,6 +318,16 @@ function dibujarMinimapa(g, congelar) {
 }
 
 /* ---------- interacción ---------- */
+function hitEquipo(s) {
+  const tipo = document.getElementById("tipoDifusor")?.value || "bajoperfil";
+  if (tipo === "piso") return -1;
+  const eqs = mini.equipos || [];
+  for (let k = eqs.length - 1; k >= 0; k--) {
+    if (puntoDentroPoligono(s.x, s.y, eqs[k].corners)) return eqs[k].indice;
+  }
+  return -1;
+}
+
 function onMiniDown(e) {
   if (e.button !== undefined && e.button !== 0) return;
   const s = posLocal(e);
@@ -310,6 +335,24 @@ function onMiniDown(e) {
   if (i >= 0) {
     mini.drag = i;
     mini.hover = i;
+    mini.hoverEq = -1;
+    mini.canvas.setPointerCapture(e.pointerId);
+    mini.canvas.style.cursor = "grabbing";
+    dibujarMinimapa(geometriaTermica(), true);
+    return;
+  }
+  const ie = hitEquipo(s);
+  if (ie >= 0) {
+    const tipo = document.getElementById("tipoDifusor")?.value || "bajoperfil";
+    mini.dragEq = ie;
+    mini.hoverEq = ie;
+    mini.hover = -1;
+    if (tipo === "pared") {
+      mini.eqOff = { x: 0, y: 0 }; // se apoya en la pared más cercana al cursor
+    } else {
+      const w = aMundo(s.x, s.y);
+      mini.eqOff = { x: estado.difusores[ie].x - w.x, y: estado.difusores[ie].y - w.y };
+    }
     mini.canvas.setPointerCapture(e.pointerId);
     mini.canvas.style.cursor = "grabbing";
     dibujarMinimapa(geometriaTermica(), true);
@@ -328,18 +371,48 @@ function onMiniMove(e) {
     dibujarMinimapa(geometriaTermica(), true);
     return;
   }
+  if (mini.dragEq >= 0) {
+    const w = aMundo(s.x, s.y);
+    estado.difusores[mini.dragEq] = { x: w.x + mini.eqOff.x, y: w.y + mini.eqOff.y };
+    if (typeof pintarPosicionesEquipos === "function") pintarPosicionesEquipos();
+    dibujarMinimapa(geometriaTermica(), true);
+    return;
+  }
   const i = hitVertice(s);
-  if (i !== mini.hover) {
-    mini.hover = i;
-    mini.canvas.style.cursor = i >= 0 ? "grab" : "crosshair";
+  if (i >= 0) {
+    if (mini.hover !== i || mini.hoverEq !== -1) {
+      mini.hover = i;
+      mini.hoverEq = -1;
+      mini.canvas.style.cursor = "grab";
+      dibujarMinimapa(geometriaTermica(), true);
+    }
+    return;
+  }
+  const ie = hitEquipo(s);
+  if (ie >= 0) {
+    if (mini.hoverEq !== ie || mini.hover !== -1) {
+      mini.hover = -1;
+      mini.hoverEq = ie;
+      mini.canvas.style.cursor = "grab";
+      dibujarMinimapa(geometriaTermica(), true);
+    }
+    return;
+  }
+  if (mini.hover !== -1 || mini.hoverEq !== -1) {
+    mini.hover = -1;
+    mini.hoverEq = -1;
+    mini.canvas.style.cursor = "crosshair";
     dibujarMinimapa(geometriaTermica(), true);
   }
 }
 
 function onMiniUp(e) {
-  if (mini.drag < 0) return;
+  if (mini.drag < 0 && mini.dragEq < 0) return;
   mini.drag = -1;
+  mini.dragEq = -1;
   mini.hover = -1;
+  mini.hoverEq = -1;
+  mini.eqOff = null;
   mini.canvas.style.cursor = "crosshair";
   try { mini.canvas.releasePointerCapture(e.pointerId); } catch (_) { /* nada */ }
   reconstruirTodo();
@@ -357,6 +430,8 @@ function onMiniDbl(e) {
       return;
     }
     estado.planta.puntos.splice(i, 1);
+  } else if (hitEquipo(s) >= 0) {
+    return; // doble clic sobre un equipo: no modifica la planta
   } else {
     const idx = hitLado(s);
     if (idx < 0) return;

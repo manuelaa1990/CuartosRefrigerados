@@ -17,9 +17,10 @@ Sitio publicado: https://manuelaa1990.github.io/CuartosRefrigerados/
 - **Puertas** por pared (se elige el lado y la posición a lo largo de ella).
 - **Evaporadores típicos de cuartos fríos, dibujados a escala**:
   - Modelos: **unit cooler bajo perfil de techo** (descarga frontal), **unit cooler de techo de doble descarga**, **unit cooler de pared**, **evaporador de piso** (2–4 ventiladores) y **tobera rotacional de techo**.
-  - Cada equipo se dimensiona solo según el **caudal de aire requerido** (nº de ventiladores y tamaño físico L×A×F) y el **tamaño del cuarto** (se reduce si no cabe). El nº de equipos y sus posiciones se eligen en el panel.
+  - **Ubicación en el minimapa**: arrastra cada equipo (❄️/recuadro morado) para fijar su lugar; los que queden fuera de la planta se marcan en rojo y no se cuentan en el cálculo. El de pared se apoya en la pared más cercana y mira al interior; el de piso es único y va centrado.
+  - **Tamaño real (L×A×F y nº de ventiladores)**: por defecto se calcula automáticamente según el caudal de aire y el tamaño del cuarto; desactiva «Dimensionar automáticamente» para ingresar las **medidas reales** del equipo y verlas aplicadas a escala 1:1 en el minimapa y en el 3D (avisa si no caben).
   - Se ve la **huella real a escala en el minimapa** (cuerpo, ventiladores y flecha de descarga) y el **modelo 3D** en el visor (carcasa, serpentín, ventiladores, bandeja, suspensión, drenaje y conexiones).
-  - El evaporador de piso es único y va centrado; los de pared se apoyan automáticamente en la pared más cercana mirando al interior.
+  - El largo del equipo se alinea con el eje más largo del cuarto.
   - Los que quedan fuera de la planta se marcan y **no** se cuentan en el cálculo.
 - **Cálculo instantáneo** al cambiar cualquier parámetro.
 - Resultados en **W, kW, BTU/h, TR y kcal/h**, con avisos de velocidad, alcance y espesor.
@@ -28,7 +29,7 @@ Sitio publicado: https://manuelaa1990.github.io/CuartosRefrigerados/
 
 1. Clona el repo o descarga los archivos.
 2. Abre `index.html` en un navegador moderno (requiere internet: Three.js se carga desde CDN).
-3. Dibuja la planta y escribe las medidas reales de cada pared.
+3. Dibuja la planta, escribe las medidas reales de cada pared y arrastra los equipos en el minimapa para ubicarlos; ajusta su tamaño (automático o medidas reales).
 4. Ajusta condiciones térmicas, aislamiento y producto: los resultados se recalculan solos.
 
 ### Publicar en GitHub Pages
@@ -49,7 +50,7 @@ El repo ya está publicado en `https://manuelaa1990.github.io/CuartosRefrigerado
 | Seguridad | porcentaje indicado sobre la carga total |
 | Espesor recomendado | `e = λ·ΔT / 9 W/m²`, redondeado a múltiplos de 25 mm (50–300 mm) |
 | Caudal de aire | `Q / (ρ·cp·ΔT aire)` repartido entre los equipos dentro de la planta |
-| Dimensionado del evaporador | ventiladores = caudal del equipo / caudal típico por ventilador (tope según modelo); medidas proporcionales al diámetro del ventilador y limitadas por el cuarto |
+| Dimensionado del evaporador | automático: ventiladores = caudal del equipo / caudal típico por ventilador (tope según modelo) y medidas proporcionales al ventilador, limitadas por el cuarto; o **medidas reales** L×A×F y ventiladores ingresadas por el usuario (escala 1:1) |
 | Alcance (throw) | heurística por tipo de difusor y velocidad (estimación, no dato de fabricante) |
 | Capacidad útil | 160 kg/m³ de volumen |
 

@@ -39,20 +39,59 @@ const MODELOS_DIFUSOR = {
 
 function modeloDe(tipo) { return MODELOS_DIFUSOR[tipo] || MODELOS_DIFUSOR.bajoperfil; }
 
+/** Lee las dimensiones reales del equipo cuando el usuario desactiva el auto-dimensionado. */
+function medidasRealesEquipo() {
+  const auto = document.getElementById("eqAuto");
+  if (!auto || auto.checked) return null;
+  return {
+    L: num("eqL", 1.0, 0.2, 8),
+    A: num("eqA", 0.5, 0.1, 4),
+    P: num("eqP", 0.5, 0.1, 4),
+    nFans: Math.round(num("eqFans", 1, 1, 8)),
+  };
+}
+
 /**
  * Dimensiona un evaporador a escala:
- *  - ventiladores según caudal por unidad (m³/h típicos por ventilador)
- *  - tamaño físico proporcional al diámetro del ventilador
- *  - se reduce para caber dentro del cuarto
+ *  - automático: ventiladores según caudal por unidad (m³/h típicos por
+ *    ventilador), tamaño proporcional al diámetro del ventilador y reducido
+ *    para caber dentro del cuarto.
+ *  - real: aplica tal cual las medidas L×A×F y ventiladores ingresados; se
+ *    dibujan a escala 1:1 respecto al cuarto y se avisa si no caben.
  */
-function dimensionarEquipo(tipo, qUnidad, g, H) {
+function dimensionarEquipo(tipo, qUnidad, g, H, real) {
   const m = modeloDe(tipo);
-  let n = clamp(Math.ceil(Math.max(0, qUnidad) / m.qFan), m.nMin, m.nMax);
-  const insuficiente = qUnidad > m.qFan * m.nMax + 1e-6;
+  const q = Math.max(0, qUnidad || 0);
 
+  if (real) {
+    const L = real.L, A = real.A, P = real.P;
+    const n = clamp(Math.round(real.nFans) || m.nMin, 1, 8);
+    const D = Math.max(0.08, Math.min(P * 0.55, A * 0.55, (L / n) * 0.82));
+    const qFanReal = q / n;
+    const alongX = g.largo >= g.ancho;
+    const extX = alongX ? L : P;
+    const extZ = alongX ? P : L;
+    return {
+      tipo,
+      etiqueta: m.etiqueta,
+      corto: m.corto,
+      nFans: n,
+      D,
+      L, A, P,
+      qUnidad: q,
+      qFanReal,
+      insuficiente: qFanReal > m.qFan * 1.25,
+      noCabe: extX > g.largo + 0.01 || extZ > g.ancho + 0.01 || A > H + 0.01,
+      limitada: false,
+      manual: true,
+      throwK: m.throwK,
+    };
+  }
+
+  let n = clamp(Math.ceil(q / m.qFan), m.nMin, m.nMax);
   let D = m.D;
-  const qFanReal = qUnidad / n;
-  if (qFanReal < m.qFan * 0.5) D = m.D * 0.85;
+  const qFanInicial = q / n;
+  if (qFanInicial < m.qFan * 0.5) D = m.D * 0.85;
 
   const maxL = Math.max(0.45, 0.85 * Math.max(g.largo, g.ancho));
   const maxP = Math.max(0.35, 0.80 * Math.min(g.largo, g.ancho));
@@ -68,6 +107,7 @@ function dimensionarEquipo(tipo, qUnidad, g, H) {
     dims = m.dims(n, D);
   }
 
+  const qFanReal = q / n;
   return {
     tipo,
     etiqueta: m.etiqueta,
@@ -75,10 +115,12 @@ function dimensionarEquipo(tipo, qUnidad, g, H) {
     nFans: n,
     D,
     L: dims.L, A: dims.A, P: dims.P,
-    qUnidad,
-    qFanReal: qUnidad / n,
-    insuficiente,
+    qUnidad: q,
+    qFanReal,
+    insuficiente: qFanReal > m.qFan * 1.25,
+    noCabe: false,
     limitada,
+    manual: false,
     throwK: m.throwK,
   };
 }
@@ -124,17 +166,15 @@ function ubicarEquipo(eq, pos, g, H) {
     return { x, z, yaw, bottomY, pared };
   }
 
-  let dx = cen.x - x, dz = cen.y - z;
-  const dist = Math.hypot(dx, dz);
-  if (dist < 1e-3) {
-    dx = g.largo >= g.ancho ? 1 : 0;
-    dz = g.largo >= g.ancho ? 0 : 1;
+  // El largo del equipo se alinea con el eje más largo del cuarto y la
+  // descarga (frente +Z) mira hacia el interior/centro.
+  if (eq.tipo === "biflujo") {
+    yaw = g.largo >= g.ancho ? 0 : Math.PI / 2;
+  } else if (g.largo >= g.ancho) {
+    yaw = cen.y >= z ? 0 : Math.PI;
   } else {
-    dx /= dist; dz /= dist;
+    yaw = cen.x >= x ? Math.PI / 2 : -Math.PI / 2;
   }
-
-  if (eq.tipo === "biflujo") yaw = g.largo >= g.ancho ? 0 : Math.PI / 2;
-  else yaw = Math.atan2(dx, dz);
 
   const bottomY = eq.tipo === "piso" ? 0.28 : Math.max(0.05, H - 0.14 - eq.A);
   return { x, z, yaw, bottomY, pared };
@@ -142,32 +182,34 @@ function ubicarEquipo(eq, pos, g, H) {
 
 /**
  * Decide qué equipos van en la planta y cómo se ubican/orientan.
- * Los equipos fuera del polígono no se incluyen. El de piso es único y
- * va centrado, orientado según la dimensión más larga del cuarto.
+ * Todos los equipos pedidos se incluyen (marcados con `fuera` si caen fuera
+ * del polígono) para poder arrastrarlos en el minimapa; el cálculo y el 3D
+ * ignoran los que están fuera. El de piso es único y va centrado.
  */
-function planEquipos(g, H, caudalTotal, tipo, nPedidos) {
+function planEquipos(g, H, caudalTotal, tipo, nPedidos, real) {
   const unidades = [];
   const cen = { x: g.centroide[0], y: g.centroide[1] };
   const qTotal = Math.max(0, caudalTotal || 0);
 
   if (tipo === "piso") {
-    const eq = dimensionarEquipo("piso", qTotal, g, H);
+    const eq = dimensionarEquipo("piso", qTotal, g, H, real);
     const u = ubicarEquipo(eq, cen, g, H);
     u.yaw = g.largo >= g.ancho ? 0 : Math.PI / 2;
-    unidades.push({ ...u, eq, indice: 0 });
+    unidades.push({ ...u, eq, indice: 0, fuera: false });
     return unidades;
   }
 
-  const validos = [];
+  const dentro = [];
   for (let i = 0; i < nPedidos; i++) {
     const p = estado.difusores[i];
-    if (puntoDentroPoligono(p.x, p.y, g.puntos)) validos.push({ p, i });
+    dentro.push({ p, i, ok: puntoDentroPoligono(p.x, p.y, g.puntos) });
   }
-  const n = Math.max(1, validos.length);
-  for (const { p, i } of validos) {
-    const eq = dimensionarEquipo(tipo, qTotal / n, g, H);
+  const validos = dentro.filter((d) => d.ok).length;
+  const n = Math.max(1, validos);
+  for (const { p, i, ok } of dentro) {
+    const eq = dimensionarEquipo(tipo, qTotal / n, g, H, real);
     const u = ubicarEquipo(eq, p, g, H);
-    unidades.push({ ...u, eq, indice: i });
+    unidades.push({ ...u, eq, indice: i, fuera: !ok });
   }
   return unidades;
 }
@@ -177,7 +219,7 @@ function equiposPlanta(g, H) {
   const carga = calcularCarga(g, H);
   const tipo = document.getElementById("tipoDifusor")?.value || "bajoperfil";
   const nPedidos = clamp(Math.round(num("numDifusores", 1, 1, 4)), 1, 4);
-  return planEquipos(g, H, carga.caudal_m3_h, tipo, nPedidos);
+  return planEquipos(g, H, carga.caudal_m3_h, tipo, nPedidos, medidasRealesEquipo());
 }
 
 /* ============================================================

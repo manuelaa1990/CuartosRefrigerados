@@ -6,10 +6,7 @@ function leerEstadoDesdeInputs() {
   estado.alto = num("alto", 2.10, 0.5, 15);
   estado.puertas[0].pos = num("puerta1Pos", 0, -100, 100);
   estado.puertas[1].pos = num("puerta2Pos", 0, -100, 100);
-  for (let i = 0; i < 4; i++) {
-    estado.difusores[i].x = num(`dif${i + 1}X`, 0, -100, 100);
-    estado.difusores[i].y = num(`dif${i + 1}Y`, 0, -100, 100);
-  }
+  // Las posiciones de los equipos se fijan arrastrándolos en el minimapa.
 }
 
 function leerPuertasDesdeSelects() {
@@ -102,18 +99,45 @@ function pintarAvisoPlanta() {
   el.hidden = !avisoPlanta;
 }
 
-/* Con evaporador de piso hay un solo equipo centrado: no aplican nº ni posiciones. */
+/* Con evaporador de piso hay un solo equipo centrado: no aplica el nº de equipos. */
 function actualizarControlesDifusor() {
   const tipo = document.getElementById("tipoDifusor")?.value || "bajoperfil";
-  const esPiso = tipo === "piso";
   const n = document.getElementById("numDifusores");
-  if (n) n.disabled = esPiso;
-  for (let i = 1; i <= 4; i++) {
-    for (const suf of ["X", "Y"]) {
-      const el = document.getElementById(`dif${i}${suf}`);
-      if (el) el.disabled = esPiso;
-    }
+  if (n) n.disabled = tipo === "piso";
+}
+
+/* Muestra las medidas resultantes o deja editar las medidas reales del equipo. */
+function mostrarMedidasEquipo(eq) {
+  const auto = document.getElementById("eqAuto");
+  const esAuto = !auto || auto.checked;
+  const campos = ["eqL", "eqA", "eqP", "eqFans"].map((id) => document.getElementById(id));
+  campos.forEach((el) => { if (el) el.disabled = esAuto; });
+  if (!esAuto || !eq) return;
+  const set = (el, v) => { if (el && document.activeElement !== el) el.value = v; };
+  set(campos[0], fmt(eq.L, 2));
+  set(campos[1], fmt(eq.A, 2));
+  set(campos[2], fmt(eq.P, 2));
+  set(campos[3], String(eq.nFans));
+}
+
+/* Posición actual de cada equipo (se fija arrastrando en el minimapa). */
+function pintarPosicionesEquipos() {
+  const el = document.getElementById("equiposPos");
+  if (!el) return;
+  const tipo = document.getElementById("tipoDifusor")?.value || "bajoperfil";
+  if (tipo === "piso") {
+    el.textContent = "El evaporador de piso es único y va centrado en la planta.";
+    return;
   }
+  const n = clamp(Math.round(num("numDifusores", 2, 1, 4)), 1, 4);
+  const g = geometriaTermica();
+  const partes = [];
+  for (let i = 0; i < n; i++) {
+    const d = estado.difusores[i];
+    const dentro = puntoDentroPoligono(d.x, d.y, g.puntos);
+    partes.push(`E${i + 1} (${fmt(d.x, 2)}, ${fmt(d.y, 2)})${dentro ? "" : " ⚠️ fuera"}`);
+  }
+  el.textContent = `Posición: ${partes.join(" · ")}`;
 }
 
 /* ---------- reconstrucción completa ---------- */
@@ -128,6 +152,7 @@ function reconstruirTodo() {
   poblarSelectPuertas();
   sincronizarInputsLados();
   pintarAvisoPlanta();
+  pintarPosicionesEquipos();
 }
 
 /* ---------- edición de la planta ---------- */
@@ -162,7 +187,7 @@ function agregarVertice() {
 const IDS_ENTRADA = [
   "alto", "puerta1Pos", "puerta2Pos",
   "tipoDifusor", "numDifusores",
-  "dif1X", "dif1Y", "dif2X", "dif2Y", "dif3X", "dif3Y", "dif4X", "dif4Y",
+  "eqFans", "eqL", "eqA", "eqP",
   "velDifusor", "deltaTaire",
   "tint", "text", "hr", "hrInt",
   "aislamiento", "espesor",
@@ -188,6 +213,14 @@ function bindInputs() {
       reconstruirTodo();
     });
   });
+
+  const eqAuto = document.getElementById("eqAuto");
+  if (eqAuto) {
+    eqAuto.addEventListener("change", () => {
+      // Al pasar a medidas reales, partir de las dimensiones calculadas.
+      reconstruirTodo();
+    });
+  }
 
   const btn = (id, fn) => {
     const el = document.getElementById(id);
