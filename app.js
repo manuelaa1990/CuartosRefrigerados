@@ -17,26 +17,75 @@ function humedadAbs(T, HR) {
   return (0.62198 * pv) / (P - pv);
 }
 function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+function dist2D(a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1]); }
 
 // ============================================
-//  GEOMETRÍA TRAPEZOIDAL
+//  POLÍGONO LIBRE DE 4 VÉRTICES (X, Z)
+//  Orden: V1(inf-izq), V2(inf-der), V3(sup-der), V4(sup-izq)
 // ============================================
-function getPoligonoPlanta(L, anchoIzq, anchoDer) {
-  const eps = 1e-4;
-  const A = anchoIzq, B = anchoDer;
-  if (Math.abs(A - B) < eps) {
-    const W = A;
-    return {
-      esTrapecio: false, W, A, B,
-      vertices: [[-L/2,-W/2],[L/2,-W/2],[L/2,W/2],[-L/2,W/2]],
-      area: L * W, perimetro: 2 * (L + W),
-    };
+function getVerticesActuales() {
+  return [
+    [parseFloat(document.getElementById("v1x").value) || -3.55, parseFloat(document.getElementById("v1z").value) || -1.65],
+    [parseFloat(document.getElementById("v2x").value) ||  3.55, parseFloat(document.getElementById("v2z").value) || -0.90],
+    [parseFloat(document.getElementById("v3x").value) ||  3.55, parseFloat(document.getElementById("v3z").value) ||  0.90],
+    [parseFloat(document.getElementById("v4x").value) || -3.55, parseFloat(document.getElementById("v4z").value) ||  1.65],
+  ];
+}
+
+function setVerticesInputs(verts) {
+  const ids = ["v1", "v2", "v3", "v4"];
+  verts.forEach(([x, z], i) => {
+    document.getElementById(`${ids[i]}x`).value = x.toFixed(2);
+    document.getElementById(`${ids[i]}z`).value = z.toFixed(2);
+  });
+}
+
+// Calcula área (shoelace), perímetro, centroide, bounding box
+function geometriaPoligono(verts) {
+  let area = 0, perimetro = 0;
+  const n = verts.length;
+  let cx = 0, cz = 0;
+  for (let i = 0; i < n; i++) {
+    const [x1, z1] = verts[i];
+    const [x2, z2] = verts[(i + 1) % n];
+    area += x1 * z2 - x2 * z1;
+    perimetro += Math.hypot(x2 - x1, z2 - z1);
+    cx += (x1 + x2) * (x1 * z2 - x2 * z1);
+    cz += (z1 + z2) * (x1 * z2 - x2 * z1);
   }
-  const vertices = [[-L/2,-A/2],[L/2,-B/2],[L/2,B/2],[-L/2,A/2]];
-  const area = ((A + B) / 2) * L;
-  const ladoInclinado = Math.hypot(L, (A - B) / 2);
-  const perimetro = 2 * L + 2 * ladoInclinado;
-  return { esTrapecio: true, W: Math.max(A, B), A, B, vertices, area, perimetro };
+  const A = Math.abs(area) / 2;
+  if (Math.abs(area) > 1e-6) {
+    cx = cx / (6 * (area / 2));
+    cz = cz / (6 * (area / 2));
+  } else {
+    cx = verts.reduce((s, v) => s + v[0], 0) / n;
+    cz = verts.reduce((s, v) => s + v[1], 0) / n;
+  }
+
+  // bounding box
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  verts.forEach(([x, z]) => {
+    minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+    minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
+  });
+
+  // Detectar si es rectangular (4 vértices alineados)
+  const [v1, v2, v3, v4] = verts;
+  const esRect = (
+    Math.abs(v1[0] - v4[0]) < 1e-3 && Math.abs(v2[0] - v3[0]) < 1e-3 &&
+    Math.abs(v1[1] - v2[1]) < 1e-3 && Math.abs(v3[1] - v4[1]) < 1e-3
+  );
+
+  return {
+    area: A,
+    perimetro,
+    centroide: [cx, cz],
+    bbox: { minX, maxX, minZ, maxZ },
+    esRect,
+    anchoIzq: Math.abs(v4[1] - v1[1]),
+    anchoDer: Math.abs(v3[1] - v2[1]),
+    largo: (maxX - minX),
+  };
 }
 
 function puntoDentroPoligono(x, z, verts) {
@@ -64,6 +113,9 @@ const estado = {
     { x: 0, z: 0 },
   ],
   zoomMinimap: 1.0,
+  // En el minimapa mostramos las coordenadas relativas al centroide del polígono
+  // para que las paredes no "salten" al editar un vértice.
+  offsetVista: null,
 };
 
 // ============================================
@@ -136,8 +188,7 @@ function init3D() {
 
   animate();
   leerEstadoDesdeInputs();
-  construirCuarto(7.10, 3.30, 1.80, 2.10);
-  calcular();
+  reconstruirTodo();
   dibujarMinimapa();
 }
 
@@ -157,7 +208,7 @@ function animate() {
 }
 
 // ============================================
-//  ESTADO DESDE INPUTS
+//  LEER ESTADO
 // ============================================
 function leerEstadoDesdeInputs() {
   estado.puertaIzq.z = parseFloat(document.getElementById("puertaIzqZ").value) || 0;
@@ -169,9 +220,31 @@ function leerEstadoDesdeInputs() {
 }
 
 // ============================================
-//  CONSTRUIR CUARTO 3D
+//  RECONSTRUIR TODO (3D + resultados + minimapa)
 // ============================================
-function construirCuarto(L, anchoIzq, anchoDer, H) {
+function reconstruirTodo() {
+  const verts = getVerticesActuales();
+  const H = parseFloat(document.getElementById("alto").value) || 2.10;
+  construirCuarto(verts, H);
+  calcular(verts, H);
+  actualizarTags(verts, H);
+  dibujarMinimapa();
+}
+
+function actualizarTags(verts, H) {
+  const g = geometriaPoligono(verts);
+  document.getElementById("tagL").textContent = `L: ${g.largo.toFixed(2)} m`;
+  document.getElementById("tagWA").textContent = `A: ${g.anchoIzq.toFixed(2)} m`;
+  document.getElementById("tagWB").textContent = `B: ${g.anchoDer.toFixed(2)} m`;
+  document.getElementById("tagH").textContent = `H: ${H.toFixed(2)} m`;
+  document.getElementById("shapeBadge").textContent =
+    g.esRect ? "Rectangular" : "Polígono libre (4 paredes)";
+}
+
+// ============================================
+//  CONSTRUIR CUARTO 3D A PARTIR DE VÉRTICES
+// ============================================
+function construirCuarto(verts, H) {
   if (cuartoGroup) {
     scene.remove(cuartoGroup);
     cuartoGroup.traverse((obj) => {
@@ -184,10 +257,13 @@ function construirCuarto(L, anchoIzq, anchoDer, H) {
   }
 
   cuartoGroup = new THREE.Group();
-  const geo = getPoligonoPlanta(L, anchoIzq, anchoDer);
+  const g = geometriaPoligono(verts);
+  // Centrar el polígono en su centroide para que la escena quede equilibrada
+  const [cx, cz] = g.centroide;
+  const vertsCentrados = verts.map(([x, z]) => [x - cx, z - cz]);
 
   const shape = new THREE.Shape();
-  geo.vertices.forEach(([x, z], i) => {
+  vertsCentrados.forEach(([x, z], i) => {
     if (i === 0) shape.moveTo(x, z);
     else shape.lineTo(x, z);
   });
@@ -217,7 +293,7 @@ function construirCuarto(L, anchoIzq, anchoDer, H) {
   techo.position.y = H;
   cuartoGroup.add(techo);
 
-  // PAREDES
+  // PAREDES (extrusión)
   const extrudeGeo = new THREE.ExtrudeGeometry(shape, { depth: H, bevelEnabled: false });
   const paredes = new THREE.Mesh(
     extrudeGeo,
@@ -232,16 +308,16 @@ function construirCuarto(L, anchoIzq, anchoDer, H) {
   paredes.receiveShadow = true;
   cuartoGroup.add(paredes);
 
-  agregarAristasLimpias(geo.vertices, H);
-  agregarPuertas(geo, H, L);
-  agregarDifusores(L, anchoIzq, anchoDer, H, geo);
-  cuartoGroup.add(crearParticulasFrio(L, anchoIzq, anchoDer, H));
-  agregarEtiquetasDimensiones(L, anchoIzq, anchoDer, H, geo);
+  agregarAristasLimpias(vertsCentrados, H);
+  agregarPuertas(vertsCentrados, verts, H);
+  agregarDifusores(vertsCentrados, verts, H);
+  cuartoGroup.add(crearParticulasFrio(vertsCentrados, H));
+  agregarEtiquetasDimensiones(vertsCentrados, H, g);
 
   scene.add(cuartoGroup);
 
-  const maxW = Math.max(anchoIzq, anchoDer);
-  const size = Math.max(L, maxW, H);
+  const maxDim = Math.max(g.largo, g.anchoIzq, g.anchoDer, H);
+  const size = maxDim;
   const dist = size * 1.75;
   camera.position.set(dist * 0.75, dist * 0.75, dist);
   controls.target.set(0, H / 2, 0);
@@ -249,20 +325,15 @@ function construirCuarto(L, anchoIzq, anchoDer, H) {
   controls.maxDistance = size * 6;
   controls.minDistance = size * 0.8;
 
-  document.getElementById("shapeBadge").textContent =
-    geo.esTrapecio ? "Trapecio (cateto recto)" : "Rectangular";
-  document.getElementById("tagL").textContent = `L: ${L.toFixed(2)} m`;
-  document.getElementById("tagWA").textContent = `A: ${anchoIzq.toFixed(2)} m`;
-  document.getElementById("tagWB").textContent = `B: ${anchoDer.toFixed(2)} m`;
-  document.getElementById("tagH").textContent = `H: ${H.toFixed(2)} m`;
+  return { vertsCentrados, cx, cz };
 }
 
-function agregarAristasLimpias(vertices, H) {
+function agregarAristasLimpias(vertsCentrados, H) {
   const points = [];
-  const n = vertices.length;
+  const n = vertsCentrados.length;
   for (let i = 0; i < n; i++) {
-    const [x1, z1] = vertices[i];
-    const [x2, z2] = vertices[(i + 1) % n];
+    const [x1, z1] = vertsCentrados[i];
+    const [x2, z2] = vertsCentrados[(i + 1) % n];
     points.push(new THREE.Vector3(x1, 0.02, z1), new THREE.Vector3(x2, 0.02, z2));
     points.push(new THREE.Vector3(x1, H, z1), new THREE.Vector3(x2, H, z2));
     points.push(new THREE.Vector3(x1, 0.02, z1), new THREE.Vector3(x1, H, z1));
@@ -271,41 +342,62 @@ function agregarAristasLimpias(vertices, H) {
   cuartoGroup.add(new THREE.LineSegments(geoLine, new THREE.LineBasicMaterial({ color: 0x38bdf8 })));
 }
 
-function agregarPuertas(geo, H, L) {
+function agregarPuertas(vertsCentrados, vertsOriginales, H) {
+  // Pared izquierda: vértice V1 → V4 (arista 0: de V1 a V4)
+  // Pared derecha:   vértice V2 → V3 (arista 1: de V2 a V3)
   const puertaMat = new THREE.MeshStandardMaterial({
     color: 0xf59e0b, roughness: 0.3, metalness: 0.7,
     emissive: 0x451a03, emissiveIntensity: 0.35,
   });
   const pH = Math.min(H * 0.78, 2.0);
-  const pW1 = Math.min(1.1, geo.A * 0.4);
-  const z1 = clamp(estado.puertaIzq.z, -geo.A / 2 + pW1 / 2, geo.A / 2 - pW1 / 2);
-  const p1 = new THREE.Mesh(new THREE.BoxGeometry(0.08, pH, pW1), puertaMat);
-  p1.position.set(-L / 2 - 0.04, pH / 2, z1);
-  p1.castShadow = true;
-  cuartoGroup.add(p1);
 
-  const pW2 = Math.min(1.1, geo.B * 0.4);
-  const z2 = clamp(estado.puertaDer.z, -geo.B / 2 + pW2 / 2, geo.B / 2 - pW2 / 2);
-  const p2 = new THREE.Mesh(new THREE.BoxGeometry(0.08, pH, pW2), puertaMat);
-  p2.position.set(L / 2 + 0.04, pH / 2, z2);
-  p2.castShadow = true;
-  cuartoGroup.add(p2);
+  function paredVertical(idxA, idxB, zInput) {
+    const a = vertsCentrados[idxA];
+    const b = vertsCentrados[idxB];
+    // Punto medio de la arista
+    const mx = (a[0] + b[0]) / 2;
+    const mz = (a[1] + b[1]) / 2;
+    const dx = b[0] - a[0];
+    const dz = b[1] - a[1];
+    const len = Math.hypot(dx, dz);
+    const ux = dx / len, uz = dz / len;
+
+    // Desplazamiento a lo largo de la pared según zInput (en coords originales)
+    const zClamped = clamp(zInput, -len / 2 + 0.4, len / 2 - 0.4);
+    const px = mx + ux * zClamped;
+    const pz = mz + uz * zClamped;
+
+    const puertaW = Math.min(1.1, len * 0.4);
+    const puerta = new THREE.Mesh(new THREE.BoxGeometry(puertaW, pH, 0.08), puertaMat);
+    puerta.position.set(px, pH / 2, pz);
+    puerta.rotation.y = Math.atan2(dz, dx);
+    puerta.castShadow = true;
+    cuartoGroup.add(puerta);
+  }
+
+  // Arista izquierda: V4 → V1 (índices 3 → 0)
+  paredVertical(3, 0, estado.puertaIzq.z);
+  // Arista derecha: V2 → V3 (índices 1 → 2)
+  paredVertical(1, 2, estado.puertaDer.z);
 }
 
-function agregarDifusores(L, A, B, H, geo) {
+function agregarDifusores(vertsCentrados, vertsOriginales, H) {
   const tipo = document.getElementById("tipoDifusor").value;
   const numActivos = clamp(parseInt(document.getElementById("numDifusores").value) || 1, 1, 4);
+  const g = geometriaPoligono(vertsOriginales);
+  const [cx, cz] = g.centroide;
 
-  if (tipo === "piso") { agregarEvaporadorPiso(L, A, B, H); return; }
+  if (tipo === "piso") { agregarEvaporadorPiso(vertsCentrados, H); return; }
 
   for (let i = 0; i < numActivos; i++) {
     const pos = estado.difusores[i];
-    const x = clamp(pos.x, -L / 2 + 0.4, L / 2 - 0.4);
-    const z = clamp(pos.z, -Math.max(A, B) / 2 + 0.3, Math.max(A, B) / 2 - 0.3);
-    if (!puntoDentroPoligono(x, z, geo.vertices)) continue;
-    if (tipo === "bajoperfil") agregarDifusorBajoPerfil(x, z, H);
-    else if (tipo === "biflujo") agregarDifusorBiflujo(x, z, H);
-    else if (tipo === "tobera") agregarDifusorTobera(x, z, H);
+    // Coordenadas del difusor son globales; las convertimos a centradas
+    const xc = pos.x - cx;
+    const zc = pos.z - cz;
+    if (!puntoDentroPoligono(pos.x, pos.z, vertsOriginales)) continue;
+    if (tipo === "bajoperfil") agregarDifusorBajoPerfil(xc, zc, H);
+    else if (tipo === "biflujo") agregarDifusorBiflujo(xc, zc, H);
+    else if (tipo === "tobera") agregarDifusorTobera(xc, zc, H);
   }
 }
 
@@ -397,12 +489,9 @@ function agregarDifusorTobera(x, z, H) {
   cuartoGroup.add(grupo);
 }
 
-function agregarEvaporadorPiso(L, anchoIzq, anchoDer, H) {
+function agregarEvaporadorPiso(vertsCentrados, H) {
   const grupoEvap = new THREE.Group();
-  const anchoMed = (anchoIzq + anchoDer) / 2;
-  const evapW = Math.min(1.6, L * 0.25);
-  const evapD = Math.min(0.7, anchoMed * 0.35);
-  const evapH = 0.45;
+  const evapW = 1.6, evapD = 0.7, evapH = 0.45;
   const cuerpo = new THREE.Mesh(
     new THREE.BoxGeometry(evapW, evapH, evapD),
     new THREE.MeshStandardMaterial({
@@ -468,26 +557,38 @@ function hacerSpriteTexto(texto, color = "#38bdf8") {
   return sprite;
 }
 
-function agregarEtiquetasDimensiones(L, A, B, H, geo) {
-  const zMin = -Math.max(A, B) / 2;
-  const sL = hacerSpriteTexto(`L = ${L.toFixed(2)} m`, "#38bdf8");
-  sL.position.set(0, 0.35, zMin - 0.7); cuartoGroup.add(sL);
-  const sA = hacerSpriteTexto(`A = ${A.toFixed(2)} m`, "#22c55e");
-  sA.position.set(-L / 2 - 0.9, 0.35, 0); cuartoGroup.add(sA);
-  const sB = hacerSpriteTexto(`B = ${B.toFixed(2)} m`, "#a855f7");
-  sB.position.set(L / 2 + 0.9, 0.35, 0); cuartoGroup.add(sB);
+function agregarEtiquetasDimensiones(vertsCentrados, H, g) {
+  const { minX, maxX, minZ, maxZ } = g.bbox;
+  const cx = g.centroide[0], cz = g.centroide[1];
+  const centerX = (minX + maxX) / 2 - cx;
+  const minZc = minZ - cz;
+  const maxXc = maxX - cx;
+
+  const sL = hacerSpriteTexto(`L = ${g.largo.toFixed(2)} m`, "#38bdf8");
+  sL.position.set(centerX, 0.35, minZc - 0.7); cuartoGroup.add(sL);
+
+  const sA = hacerSpriteTexto(`A = ${g.anchoIzq.toFixed(2)} m`, "#22c55e");
+  sA.position.set(minX - cx - 0.8, 0.35, 0); cuartoGroup.add(sA);
+
+  const sB = hacerSpriteTexto(`B = ${g.anchoDer.toFixed(2)} m`, "#a855f7");
+  sB.position.set(maxXc + 0.9, 0.35, 0); cuartoGroup.add(sB);
+
   const sH = hacerSpriteTexto(`H = ${H.toFixed(2)} m`, "#f59e0b");
-  sH.position.set(L / 2 + 0.8, H / 2, zMin - 0.5); cuartoGroup.add(sH);
+  sH.position.set(maxXc + 0.8, H / 2, minZc - 0.5); cuartoGroup.add(sH);
 }
 
-function crearParticulasFrio(L, A, B, H) {
+function crearParticulasFrio(vertsCentrados, H) {
   const count = 130;
   const positions = new Float32Array(count * 3);
-  const maxW = Math.max(A, B);
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  vertsCentrados.forEach(([x, z]) => {
+    minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+    minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
+  });
   for (let i = 0; i < count; i++) {
-    positions[i * 3]     = (Math.random() - 0.5) * L * 0.9;
+    positions[i * 3]     = minX + Math.random() * (maxX - minX);
     positions[i * 3 + 1] = 0.2 + Math.random() * (H - 0.3);
-    positions[i * 3 + 2] = (Math.random() - 0.5) * maxW * 0.85;
+    positions[i * 3 + 2] = minZ + Math.random() * (maxZ - minZ);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
@@ -497,13 +598,9 @@ function crearParticulasFrio(L, A, B, H) {
 }
 
 // ============================================
-//  CÁLCULOS
+//  CÁLCULO
 // ============================================
-function calcularCaudalYDifusores() {
-  const L = parseFloat(document.getElementById("largo").value) || 7.10;
-  const A = parseFloat(document.getElementById("anchoA").value) || 3.30;
-  const B = parseFloat(document.getElementById("anchoB").value) || 1.80;
-  const H = parseFloat(document.getElementById("alto").value) || 2.10;
+function calcular(verts, H) {
   const Tint = parseFloat(document.getElementById("tint").value);
   const Text = parseFloat(document.getElementById("text").value);
   const HR = parseFloat(document.getElementById("hr").value);
@@ -520,64 +617,9 @@ function calcularCaudalYDifusores() {
   const velDif = parseFloat(document.getElementById("velDifusor").value) || 2.5;
   const numDif = parseInt(document.getElementById("numDifusores").value) || 1;
 
-  const geo = getPoligonoPlanta(L, A, B);
-  const { area, perimetro } = geo;
-  const volumen = area * H;
-  const areaEnvolvente = 2 * area + perimetro * H;
-
-  const U = lambda / espesor_m;
-  const Q_paredes = U * areaEnvolvente * (Text - Tint);
-  const caudal_kg_s = (volumen * 0.5 * RHO_AIRE) / 3600;
-  const Q_inf_sens = caudal_kg_s * CP_AIRE * 1000 * (Text - Tint);
-  const wExt = humedadAbs(Text, HR);
-  const wInt = humedadAbs(Tint, 90);
-  const Q_inf_lat = caudal_kg_s * (wExt - wInt) * H_LV * 1000;
-  const Q_producto = (masa * cpProd * Math.max(0, 20 - Tint) * 1000) / (24 * 3600);
-  const Q_personas = personas * CALOR_PERSONA;
-  const Q_luces = (potLuz * horasLuz) / 24;
-  const Q_motores = motores * CFM_A_W;
-
-  const Q_total = Q_paredes + Q_inf_sens + Q_inf_lat + Q_producto +
-                  Q_personas + Q_luces + Q_motores;
-  const Q_seg = Q_total * (1 + seg);
-
-  const caudal_m3_h = (Q_seg / (RHO_AIRE * CP_AIRE * 1000 * deltaTaire)) * 3600;
-  const caudal_m3_s = caudal_m3_h / 3600;
-  const areaDescargaTotal = caudal_m3_s / velDif;
-  const areaPorDifusor = areaDescargaTotal / numDif;
-  const ladoDifusor = Math.sqrt(areaPorDifusor);
-  const alcance = ladoDifusor * 20;
-
-  return {
-    Q_seg, caudal_m3_h, caudal_m3_s,
-    numDif, areaDescargaTotal, areaPorDifusor,
-    ladoDifusor, alcance, velDif, deltaTaire,
-    tipo: document.getElementById("tipoDifusor").value,
-    area, perimetro, volumen, areaEnvolvente,
-    esTrapecio: geo.esTrapecio,
-  };
-}
-
-function calcular() {
-  const L = parseFloat(document.getElementById("largo").value) || 7.10;
-  const anchoIzq = parseFloat(document.getElementById("anchoA").value) || 3.30;
-  const anchoDer = parseFloat(document.getElementById("anchoB").value) || 1.80;
-  const H = parseFloat(document.getElementById("alto").value) || 2.10;
-  const Tint = parseFloat(document.getElementById("tint").value);
-  const Text = parseFloat(document.getElementById("text").value);
-  const HR = parseFloat(document.getElementById("hr").value);
-  const lambda = parseFloat(document.getElementById("aislamiento").value);
-  const espesor_m = (parseFloat(document.getElementById("espesor").value) || 150) / 1000;
-  const cpProd = parseFloat(document.getElementById("producto").value);
-  const masa = parseFloat(document.getElementById("masa").value);
-  const personas = parseFloat(document.getElementById("personas").value);
-  const horasLuz = parseFloat(document.getElementById("luces").value);
-  const potLuz = parseFloat(document.getElementById("potluz").value);
-  const motores = parseFloat(document.getElementById("motores").value);
-  const seg = (parseFloat(document.getElementById("seguridad").value) || 0) / 100;
-
-  const geo = getPoligonoPlanta(L, anchoIzq, anchoDer);
-  const { area, perimetro } = geo;
+  const g = geometriaPoligono(verts);
+  const area = g.area;
+  const perimetro = g.perimetro;
   const volumen = area * H;
   const areaEnvolvente = 2 * area + perimetro * H;
 
@@ -609,25 +651,32 @@ function calcular() {
   else if (deltaT < 55) espesorRec = 125;
   else espesorRec = 150;
 
-  const dif = calcularCaudalYDifusores();
+  const caudal_m3_h = (Q_seg / (RHO_AIRE * CP_AIRE * 1000 * deltaTaire)) * 3600;
+  const caudal_m3_s = caudal_m3_h / 3600;
+  const areaDescargaTotal = caudal_m3_s / velDif;
+  const areaPorDifusor = areaDescargaTotal / numDif;
+  const ladoDifusor = Math.sqrt(areaPorDifusor);
+  const alcance = ladoDifusor * 20;
+
   const velMin = 1.5, velMax = 3.5;
   let alertaVel = "";
-  if (dif.velDif < velMin) alertaVel = "⚠️ Velocidad baja: riesgo de estratificación.";
-  else if (dif.velDif > velMax) alertaVel = "⚠️ Velocidad alta: ruido y corrientes de aire.";
+  if (velDif < velMin) alertaVel = "⚠️ Velocidad baja: riesgo de estratificación.";
+  else if (velDif > velMax) alertaVel = "⚠️ Velocidad alta: ruido y corrientes de aire.";
 
-  const dimPerp = Math.min(L, Math.max(anchoIzq, anchoDer));
+  const dimPerp = Math.min(g.largo, Math.max(g.anchoIzq, g.anchoDer));
   let alertaAlcance = "";
-  if (dif.alcance > dimPerp * 1.2) alertaAlcance = "⚠️ Alcance excesivo: posible cortocircuito.";
-  else if (dif.alcance < dimPerp * 0.3) alertaAlcance = "⚠️ Alcance corto: mala distribución.";
+  if (alcance > dimPerp * 1.2) alertaAlcance = "⚠️ Alcance excesivo: posible cortocircuito.";
+  else if (alcance < dimPerp * 0.3) alertaAlcance = "⚠️ Alcance corto: mala distribución.";
 
   const capUtil = Math.round(area * H * 160);
+  const tipo = document.getElementById("tipoDifusor").value;
 
   const r = document.getElementById("resultados");
   r.innerHTML = `
     <h2>📊 Resultados</h2>
-    <div class="section-title">Geometría</div>
-    <div class="result-item"><span>Forma</span><span>${geo.esTrapecio ? "Trapecio (cateto inclinado)" : "Rectangular"}</span></div>
-    <div class="result-item"><span>Área en planta</span><span>${area.toFixed(1)} m²</span></div>
+    <div class="section-title">Geometría (polígono libre)</div>
+    <div class="result-item"><span>Forma</span><span>${g.esRect ? "Rectangular" : "Polígono 4 paredes"}</span></div>
+    <div class="result-item"><span>Área en planta</span><span>${area.toFixed(2)} m²</span></div>
     <div class="result-item"><span>Perímetro</span><span>${perimetro.toFixed(2)} m</span></div>
     <div class="result-item"><span>Volumen</span><span>${volumen.toFixed(1)} m³</span></div>
     <div class="result-item"><span>Altura</span><span>${H.toFixed(2)} m</span></div>
@@ -650,15 +699,14 @@ function calcular() {
     </div>
 
     <div class="section-title">🌀 Difusor / Evaporador</div>
-    <div class="result-item"><span>Tipo</span><span>${dif.tipo}</span></div>
-    <div class="result-item"><span>Caudal de aire</span><span>${dif.caudal_m3_h.toFixed(0)} m³/h</span></div>
-    <div class="result-item"><span>Nº difusores</span><span>${dif.numDif}</span></div>
-    <div class="result-item"><span>Área descarga total</span><span>${dif.areaDescargaTotal.toFixed(3)} m²</span></div>
-    <div class="result-item"><span>Área por difusor</span><span>${dif.areaPorDifusor.toFixed(3)} m²</span></div>
-    <div class="result-item"><span>Lado equivalente</span><span>${(dif.ladoDifusor*100).toFixed(0)} cm</span></div>
-    <div class="result-item"><span>Velocidad descarga</span><span>${dif.velDif.toFixed(1)} m/s</span></div>
-    <div class="result-item"><span>Alcance (throw)</span><span>${dif.alcance.toFixed(1)} m</span></div>
-
+    <div class="result-item"><span>Tipo</span><span>${tipo}</span></div>
+    <div class="result-item"><span>Caudal de aire</span><span>${caudal_m3_h.toFixed(0)} m³/h</span></div>
+    <div class="result-item"><span>Nº difusores</span><span>${numDif}</span></div>
+    <div class="result-item"><span>Área descarga total</span><span>${areaDescargaTotal.toFixed(3)} m²</span></div>
+    <div class="result-item"><span>Área por difusor</span><span>${areaPorDifusor.toFixed(3)} m²</span></div>
+    <div class="result-item"><span>Lado equivalente</span><span>${(ladoDifusor*100).toFixed(0)} cm</span></div>
+    <div class="result-item"><span>Velocidad descarga</span><span>${velDif.toFixed(1)} m/s</span></div>
+    <div class="result-item"><span>Alcance (throw)</span><span>${alcance.toFixed(1)} m</span></div>
     ${alertaVel ? `<p class="warn">${alertaVel}</p>` : ""}
     ${alertaAlcance ? `<p class="warn">${alertaAlcance}</p>` : ""}
 
@@ -671,35 +719,39 @@ function calcular() {
   `;
 
   const badge = document.getElementById("difusorBadge");
-  badge.textContent = `🌀 ${dif.numDif} × ${dif.tipo} · ${dif.caudal_m3_h.toFixed(0)} m³/h`;
+  badge.textContent = `🌀 ${numDif} × ${tipo} · ${caudal_m3_h.toFixed(0)} m³/h`;
   badge.classList.remove("difusor-ok", "difusor-warn");
-  if (dif.velDif >= velMin && dif.velDif <= velMax) badge.classList.add("difusor-ok");
+  if (velDif >= velMin && velDif <= velMax) badge.classList.add("difusor-ok");
   else badge.classList.add("difusor-warn");
 }
 
 // ============================================
-//  MINI-MAPA CON DIMENSIONAMIENTO POR ARRASTRE
+//  MINI-MAPA INTERACTIVO CON PAREDES INDEPENDIENTES
 // ============================================
-let minimapArrastre = null;
+let arrastre = null;
 
 function getTransformMinimap(canvas) {
-  const L = parseFloat(document.getElementById("largo").value) || 7.10;
-  const A = parseFloat(document.getElementById("anchoA").value) || 3.30;
-  const B = parseFloat(document.getElementById("anchoB").value) || 1.80;
-  const maxW = Math.max(A, B);
+  const verts = getVerticesActuales();
+  const g = geometriaPoligono(verts);
+  const { minX, maxX, minZ, maxZ } = g.bbox;
   const W = canvas.width, Hc = canvas.height;
-  const margin = 28;
-  const baseScale = Math.min((W - margin * 2) / L, (Hc - margin * 2) / maxW);
+  const margin = 30;
+  const spanX = Math.max(0.5, maxX - minX);
+  const spanZ = Math.max(0.5, maxZ - minZ);
+  const baseScale = Math.min((W - margin * 2) / spanX, (Hc - margin * 2) / spanZ);
   const scale = baseScale * estado.zoomMinimap;
-  const offX = W / 2, offY = Hc / 2;
-  return { scale, offX, offY, L, A, B, maxW };
+  const midX = (minX + maxX) / 2;
+  const midZ = (minZ + maxZ) / 2;
+  const offX = W / 2;
+  const offY = Hc / 2;
+  return { scale, offX, offY, midX, midZ };
 }
 
-function toCanvas(x, z, tr) {
-  return [tr.offX + x * tr.scale, tr.offY + z * tr.scale];
+function mundoACanvas(x, z, tr) {
+  return [tr.offX + (x - tr.midX) * tr.scale, tr.offY + (z - tr.midZ) * tr.scale];
 }
-function toWorld(cx, cy, tr) {
-  return [(cx - tr.offX) / tr.scale, (cy - tr.offY) / tr.scale];
+function canvasAMundo(cx, cy, tr) {
+  return [(cx - tr.offX) / tr.scale + tr.midX, (cy - tr.offY) / tr.scale + tr.midZ];
 }
 
 function dibujarMinimapa() {
@@ -707,33 +759,45 @@ function dibujarMinimapa() {
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
   const W = canvas.width, Hc = canvas.height;
-
-  const L = parseFloat(document.getElementById("largo").value) || 7.10;
-  const A = parseFloat(document.getElementById("anchoA").value) || 3.30;
-  const B = parseFloat(document.getElementById("anchoB").value) || 1.80;
-  const geo = getPoligonoPlanta(L, A, B);
+  const verts = getVerticesActuales();
+  const g = geometriaPoligono(verts);
   const tr = getTransformMinimap(canvas);
 
   ctx.fillStyle = "#0b1120";
   ctx.fillRect(0, 0, W, Hc);
 
+  // Cuadrícula suave
+  ctx.strokeStyle = "rgba(51,65,85,0.4)";
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 10; i++) {
+    const y = (Hc / 10) * i;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    const x = (W / 10) * i;
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, Hc); ctx.stroke();
+  }
+
   // Polígono
   ctx.beginPath();
-  geo.vertices.forEach(([x, z], i) => {
-    const [cx, cy] = toCanvas(x, z, tr);
+  verts.forEach(([x, z], i) => {
+    const [cx, cy] = mundoACanvas(x, z, tr);
     if (i === 0) ctx.moveTo(cx, cy);
     else ctx.lineTo(cx, cy);
   });
   ctx.closePath();
-  ctx.fillStyle = "rgba(56, 189, 248, 0.12)";
+  ctx.fillStyle = "rgba(56, 189, 248, 0.15)";
   ctx.fill();
   ctx.strokeStyle = "#38bdf8";
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Puertas
-  const drawPuerta = (x, z) => {
-    const [cx, cy] = toCanvas(x, z, tr);
+  // Puertas (sobre aristas V1→V4 y V2→V3)
+  function drawPuerta(pA, pB, zParam) {
+    const dx = pB[0] - pA[0], dz = pB[1] - pA[1];
+    const len = Math.hypot(dx, dz);
+    const ux = dx / len, uz = dz / len;
+    const mx = (pA[0] + pB[0]) / 2 + ux * clamp(zParam, -len / 2 + 0.3, len / 2 - 0.3);
+    const mz = (pA[1] + pB[1]) / 2 + uz * clamp(zParam, -len / 2 + 0.3, len / 2 - 0.3);
+    const [cx, cy] = mundoACanvas(mx, mz, tr);
     ctx.beginPath();
     ctx.arc(cx, cy, 8, 0, Math.PI * 2);
     ctx.fillStyle = "#f59e0b";
@@ -742,18 +806,18 @@ function dibujarMinimapa() {
     ctx.fillStyle = "#0b1120"; ctx.font = "bold 10px sans-serif";
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText("P", cx, cy);
-  };
-  drawPuerta(-L / 2, clamp(estado.puertaIzq.z, -A / 2 + 0.3, A / 2 - 0.3));
-  drawPuerta(L / 2, clamp(estado.puertaDer.z, -B / 2 + 0.3, B / 2 - 0.3));
+  }
+  // Izquierda = arista V4 → V1 (verts[3] → verts[0])
+  drawPuerta(verts[3], verts[0], estado.puertaIzq.z);
+  // Derecha = arista V2 → V3 (verts[1] → verts[2])
+  drawPuerta(verts[1], verts[2], estado.puertaDer.z);
 
   // Difusores
   const numActivos = clamp(parseInt(document.getElementById("numDifusores").value) || 1, 1, 4);
   for (let i = 0; i < numActivos; i++) {
-    const pos = estado.difusores[i];
-    const x = clamp(pos.x, -L / 2 + 0.3, L / 2 - 0.3);
-    const z = clamp(pos.z, -Math.max(A, B) / 2 + 0.3, Math.max(A, B) / 2 - 0.3);
-    if (!puntoDentroPoligono(x, z, geo.vertices)) continue;
-    const [cx, cy] = toCanvas(x, z, tr);
+    const p = estado.difusores[i];
+    if (!puntoDentroPoligono(p.x, p.z, verts)) continue;
+    const [cx, cy] = mundoACanvas(p.x, p.z, tr);
     ctx.beginPath();
     ctx.arc(cx, cy, 9, 0, Math.PI * 2);
     ctx.fillStyle = "#a855f7";
@@ -764,10 +828,22 @@ function dibujarMinimapa() {
     ctx.fillText(String(i + 1), cx, cy);
   }
 
-  // Handles para dimensionar el cuarto (esquinas)
-  const handles = getHandlesCuarto(L, A, B);
-  handles.forEach(({ x, z, tipo }) => {
-    const [cx, cy] = toCanvas(x, z, tr);
+  // Handles de aristas (punto medio) — tiradores verdes
+  for (let i = 0; i < 4; i++) {
+    const a = verts[i];
+    const b = verts[(i + 1) % 4];
+    const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+    const [cx, cy] = mundoACanvas(mx, mz, tr);
+    ctx.beginPath();
+    ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+    ctx.fillStyle = "#22c55e";
+    ctx.fill();
+    ctx.strokeStyle = "#0b1120"; ctx.lineWidth = 1.5; ctx.stroke();
+  }
+
+  // Handles de esquinas — tiradores celestes
+  verts.forEach(([x, z], i) => {
+    const [cx, cy] = mundoACanvas(x, z, tr);
     ctx.beginPath();
     ctx.arc(cx, cy, 7, 0, Math.PI * 2);
     ctx.fillStyle = "#38bdf8";
@@ -775,110 +851,143 @@ function dibujarMinimapa() {
     ctx.strokeStyle = "#0b1120"; ctx.lineWidth = 2; ctx.stroke();
     ctx.fillStyle = "#0b1120"; ctx.font = "bold 9px sans-serif";
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(tipo, cx, cy);
+    ctx.fillText(`V${i + 1}`, cx, cy);
   });
 
   // Leyenda
   ctx.fillStyle = "#94a3b8"; ctx.font = "10px sans-serif";
   ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
-  ctx.fillText(`L=${L.toFixed(1)}m  A=${A.toFixed(1)}m  B=${B.toFixed(1)}m  (zoom ${estado.zoomMinimap.toFixed(1)}x)`, 8, Hc - 8);
+  ctx.fillText(`Área ${g.area.toFixed(1)} m² · Perím ${g.perimetro.toFixed(1)} m · Zoom ${estado.zoomMinimap.toFixed(1)}x`, 8, Hc - 8);
 }
 
-// Handles editables: L (esquina inferior derecha), A (izquierda), B (derecha)
-function getHandlesCuarto(L, A, B) {
-  // Arrastrar L: esquina inf-der (x = +L/2, z = -B/2)
-  // Arrastrar A: centro del borde izq (x = -L/2, z = +A/2) -> mueve A
-  // Arrastrar B: centro del borde der (x = +L/2, z = -B/2) -> mueve B
-  return [
-    { x: L / 2, z: -B / 2, tipo: "L" },
-    { x: -L / 2, z: A / 2, tipo: "A" },
-    { x: L / 2, z: B / 2, tipo: "B" },
-  ];
-}
-
-function eventoAMundoMinimap(ev) {
+function eventoAMundo(ev) {
   const canvas = document.getElementById("minimap");
   const rect = canvas.getBoundingClientRect();
   const cx = (ev.clientX - rect.left) * (canvas.width / rect.width);
   const cy = (ev.clientY - rect.top) * (canvas.height / rect.height);
   const tr = getTransformMinimap(canvas);
-  return toWorld(cx, cy, tr);
+  return canvasAMundo(cx, cy, tr);
 }
 
 function buscarCercano(wx, wz) {
-  const L = parseFloat(document.getElementById("largo").value) || 7.10;
-  const A = parseFloat(document.getElementById("anchoA").value) || 3.30;
-  const B = parseFloat(document.getElementById("anchoB").value) || 1.80;
-  const tr = getTransformMinimap(document.getElementById("minimap"));
-  const radioMundo = 10 / tr.scale; // ~10 px de tolerancia
+  const verts = getVerticesActuales();
+  const canvas = document.getElementById("minimap");
+  const tr = getTransformMinimap(canvas);
+  const radio = 12 / tr.scale;
 
-  const dist = (x1, z1, x2, z2) => Math.hypot(x1 - x2, z1 - z2);
-  let best = null, bestD = radioMundo;
+  let best = null, bestD = radio;
 
-  // Handles cuarto
-  getHandlesCuarto(L, A, B).forEach(h => {
-    const d = dist(wx, wz, h.x, h.z);
-    if (d < bestD) { bestD = d; best = { tipo: "handle", handle: h.tipo }; }
+  // Esquinas (V1..V4)
+  verts.forEach(([x, z], i) => {
+    const d = dist2D([wx, wz], [x, z]);
+    if (d < bestD) { bestD = d; best = { tipo: "vertice", index: i }; }
   });
 
+  // Paredes (punto medio de arista) — mover pared completa
+  for (let i = 0; i < 4; i++) {
+    const a = verts[i], b = verts[(i + 1) % 4];
+    const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+    const d = dist2D([wx, wz], [mx, mz]);
+    if (d < bestD) { bestD = d; best = { tipo: "pared", index: i }; }
+  }
+
   // Puertas
-  let d = dist(wx, wz, -L / 2, estado.puertaIzq.z);
-  if (d < bestD) { bestD = d; best = { tipo: "puertaIzq" }; }
-  d = dist(wx, wz, L / 2, estado.puertaDer.z);
-  if (d < bestD) { bestD = d; best = { tipo: "puertaDer" }; }
+  // Izq: arista V4→V1 → verts[3] a verts[0]
+  {
+    const a = verts[3], b = verts[0];
+    const dx = b[0] - a[0], dz = b[1] - a[1];
+    const len = Math.hypot(dx, dz);
+    const ux = dx / len, uz = dz / len;
+    const off = clamp(estado.puertaIzq.z, -len / 2 + 0.3, len / 2 - 0.3);
+    const px = (a[0] + b[0]) / 2 + ux * off;
+    const pz = (a[1] + b[1]) / 2 + uz * off;
+    const d = dist2D([wx, wz], [px, pz]);
+    if (d < bestD) { bestD = d; best = { tipo: "puertaIzq" }; }
+  }
+  // Der: arista V2→V3 → verts[1] a verts[2]
+  {
+    const a = verts[1], b = verts[2];
+    const dx = b[0] - a[0], dz = b[1] - a[1];
+    const len = Math.hypot(dx, dz);
+    const ux = dx / len, uz = dz / len;
+    const off = clamp(estado.puertaDer.z, -len / 2 + 0.3, len / 2 - 0.3);
+    const px = (a[0] + b[0]) / 2 + ux * off;
+    const pz = (a[1] + b[1]) / 2 + uz * off;
+    const d = dist2D([wx, wz], [px, pz]);
+    if (d < bestD) { bestD = d; best = { tipo: "puertaDer" }; }
+  }
 
   // Difusores
   const numActivos = clamp(parseInt(document.getElementById("numDifusores").value) || 1, 1, 4);
   for (let i = 0; i < numActivos; i++) {
     const p = estado.difusores[i];
-    d = dist(wx, wz, p.x, p.z);
+    const d = dist2D([wx, wz], [p.x, p.z]);
     if (d < bestD) { bestD = d; best = { tipo: "difusor", index: i }; }
   }
   return best;
 }
 
 function moverElemento(target, wx, wz) {
-  const L = parseFloat(document.getElementById("largo").value) || 7.10;
-  const A = parseFloat(document.getElementById("anchoA").value) || 3.30;
-  const B = parseFloat(document.getElementById("anchoB").value) || 1.80;
+  const verts = getVerticesActuales();
 
-  if (target.tipo === "handle") {
-    if (target.handle === "L") {
-      const newL = clamp(wx * 2, 1, 40);
-      document.getElementById("largo").value = newL.toFixed(2);
-    } else if (target.handle === "A") {
-      const newA = clamp(wz * 2, 0.5, 20);
-      document.getElementById("anchoA").value = newA.toFixed(2);
-    } else if (target.handle === "B") {
-      const newB = clamp(wz * 2, 0.5, 20);
-      document.getElementById("anchoB").value = newB.toFixed(2);
-    }
+  if (target.tipo === "vertice") {
+    const i = target.index;
+    // Limitar a rango razonable
+    const nx = clamp(wx, -20, 20);
+    const nz = clamp(wz, -20, 20);
+    verts[i] = [nx, nz];
+    setVerticesInputs(verts);
+  } else if (target.tipo === "pared") {
+    // Mover toda la pared (ambos vértices de la arista) manteniendo su dirección
+    const i = target.index;
+    const a = verts[i];
+    const b = verts[(i + 1) % 4];
+    const ax0 = a[0], az0 = a[1];
+    const dx = wx - ax0, dz = wz - az0;
+    // Desplazamos los dos vértices de la arista con el mismo delta
+    // pero como usamos el punto medio como referencia, aplicamos
+    // desplazamiento desde la posición previa del mouse:
+    // Simplificación: trasladamos la arista de modo que su punto medio siga al mouse.
+    const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+    const deltaX = wx - mx, deltaZ = wz - mz;
+    // Nuevos puntos
+    const aNew = [clamp(a[0] + deltaX, -20, 20), clamp(a[1] + deltaZ, -20, 20)];
+    const bNew = [clamp(b[0] + deltaX, -20, 20), clamp(b[1] + deltaZ, -20, 20)];
+    verts[i] = aNew;
+    verts[(i + 1) % 4] = bNew;
+    setVerticesInputs(verts);
   } else if (target.tipo === "puertaIzq") {
-    const z = clamp(wz, -A / 2 + 0.3, A / 2 - 0.3);
-    estado.puertaIzq.z = z;
-    document.getElementById("puertaIzqZ").value = z.toFixed(2);
+    const a = verts[3], b = verts[0];
+    const dx = b[0] - a[0], dz = b[1] - a[1];
+    const len = Math.hypot(dx, dz);
+    const ux = dx / len, uz = dz / len;
+    const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+    const proj = (wx - mx) * ux + (wz - mz) * uz;
+    const zVal = clamp(proj, -len / 2 + 0.3, len / 2 - 0.3);
+    estado.puertaIzq.z = zVal;
+    document.getElementById("puertaIzqZ").value = zVal.toFixed(2);
   } else if (target.tipo === "puertaDer") {
-    const z = clamp(wz, -B / 2 + 0.3, B / 2 - 0.3);
-    estado.puertaDer.z = z;
-    document.getElementById("puertaDerZ").value = z.toFixed(2);
+    const a = verts[1], b = verts[2];
+    const dx = b[0] - a[0], dz = b[1] - a[1];
+    const len = Math.hypot(dx, dz);
+    const ux = dx / len, uz = dz / len;
+    const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+    const proj = (wx - mx) * ux + (wz - mz) * uz;
+    const zVal = clamp(proj, -len / 2 + 0.3, len / 2 - 0.3);
+    estado.puertaDer.z = zVal;
+    document.getElementById("puertaDerZ").value = zVal.toFixed(2);
   } else if (target.tipo === "difusor") {
     const i = target.index;
-    const maxW = Math.max(A, B);
-    const x = clamp(wx, -L / 2 + 0.4, L / 2 - 0.4);
-    const z = clamp(wz, -maxW / 2 + 0.3, maxW / 2 - 0.3);
+    const g = geometriaPoligono(verts);
+    const x = clamp(wx, g.bbox.minX + 0.3, g.bbox.maxX - 0.3);
+    const z = clamp(wz, g.bbox.minZ + 0.3, g.bbox.maxZ - 0.3);
     estado.difusores[i].x = x;
     estado.difusores[i].z = z;
     document.getElementById(`dif${i+1}X`).value = x.toFixed(2);
     document.getElementById(`dif${i+1}Z`).value = z.toFixed(2);
   }
 
-  const Lc = parseFloat(document.getElementById("largo").value) || 7.10;
-  const Ac = parseFloat(document.getElementById("anchoA").value) || 3.30;
-  const Bc = parseFloat(document.getElementById("anchoB").value) || 1.80;
-  const Hc = parseFloat(document.getElementById("alto").value) || 2.10;
-  construirCuarto(Lc, Ac, Bc, Hc);
-  calcular();
-  dibujarMinimapa();
+  reconstruirTodo();
 }
 
 function bindMinimap() {
@@ -886,36 +995,35 @@ function bindMinimap() {
   if (!canvas) return;
 
   canvas.addEventListener("mousedown", (ev) => {
-    const [wx, wz] = eventoAMundoMinimap(ev);
+    const [wx, wz] = eventoAMundo(ev);
     const target = buscarCercano(wx, wz);
     if (target) {
-      minimapArrastre = target;
+      arrastre = target;
       canvas.style.cursor = "grabbing";
       moverElemento(target, wx, wz);
     }
   });
 
   canvas.addEventListener("mousemove", (ev) => {
-    if (!minimapArrastre) {
-      const [wx, wz] = eventoAMundoMinimap(ev);
+    if (!arrastre) {
+      const [wx, wz] = eventoAMundo(ev);
       const target = buscarCercano(wx, wz);
       canvas.style.cursor = target ? "grab" : "default";
       return;
     }
-    const [wx, wz] = eventoAMundoMinimap(ev);
-    moverElemento(minimapArrastre, wx, wz);
+    const [wx, wz] = eventoAMundo(ev);
+    moverElemento(arrastre, wx, wz);
   });
 
   window.addEventListener("mouseup", () => {
-    minimapArrastre = null;
+    arrastre = null;
     canvas.style.cursor = "default";
   });
 
-  // Zoom con rueda sobre minimapa
   canvas.addEventListener("wheel", (ev) => {
     ev.preventDefault();
     const delta = ev.deltaY > 0 ? -0.1 : 0.1;
-    estado.zoomMinimap = clamp(estado.zoomMinimap + delta, 0.5, 2.5);
+    estado.zoomMinimap = clamp(estado.zoomMinimap + delta, 0.5, 3.0);
     dibujarMinimapa();
   }, { passive: false });
 }
@@ -924,19 +1032,15 @@ function bindMinimap() {
 //  EVENTOS GENERALES
 // ============================================
 function bindInputs() {
-  ["largo", "anchoA", "anchoB", "alto"].forEach(id => {
-    document.getElementById(id).addEventListener("input", () => {
-      leerEstadoDesdeInputs();
-      const L = parseFloat(document.getElementById("largo").value) || 7.10;
-      const A = parseFloat(document.getElementById("anchoA").value) || 3.30;
-      const B = parseFloat(document.getElementById("anchoB").value) || 1.80;
-      const H = parseFloat(document.getElementById("alto").value) || 2.10;
-      construirCuarto(L, A, B, H);
-      calcular();
-      dibujarMinimapa();
-    });
+  // Vértices
+  ["v1x", "v1z", "v2x", "v2z", "v3x", "v3z", "v4x", "v4z"].forEach(id => {
+    document.getElementById(id).addEventListener("input", reconstruirTodo);
   });
 
+  // Alto
+  document.getElementById("alto").addEventListener("input", reconstruirTodo);
+
+  // Otros parámetros
   const otros = [
     "puertaIzqZ", "puertaDerZ",
     "dif1X", "dif1Z", "dif2X", "dif2Z", "dif3X", "dif3Z", "dif4X", "dif4Z",
@@ -949,25 +1053,24 @@ function bindInputs() {
     if (!el) return;
     el.addEventListener("input", () => {
       leerEstadoDesdeInputs();
-      const L = parseFloat(document.getElementById("largo").value) || 7.10;
-      const A = parseFloat(document.getElementById("anchoA").value) || 3.30;
-      const B = parseFloat(document.getElementById("anchoB").value) || 1.80;
-      const H = parseFloat(document.getElementById("alto").value) || 2.10;
-      construirCuarto(L, A, B, H);
-      calcular();
-      dibujarMinimapa();
+      reconstruirTodo();
     });
   });
 
   document.getElementById("btnCalcular").addEventListener("click", () => {
     leerEstadoDesdeInputs();
-    const L = parseFloat(document.getElementById("largo").value) || 7.10;
-    const A = parseFloat(document.getElementById("anchoA").value) || 3.30;
-    const B = parseFloat(document.getElementById("anchoB").value) || 1.80;
-    const H = parseFloat(document.getElementById("alto").value) || 2.10;
-    construirCuarto(L, A, B, H);
-    calcular();
-    dibujarMinimapa();
+    reconstruirTodo();
+  });
+
+  // Botón: reset a forma rectangular
+  document.getElementById("btnResetForma").addEventListener("click", () => {
+    setVerticesInputs([
+      [-3.55, -1.65],
+      [ 3.55, -1.65],
+      [ 3.55,  1.65],
+      [-3.55,  1.65],
+    ]);
+    reconstruirTodo();
   });
 
   bindMinimap();
@@ -977,5 +1080,5 @@ window.addEventListener("DOMContentLoaded", () => {
   init3D();
   bindInputs();
   leerEstadoDesdeInputs();
-  dibujarMinimapa();
+  reconstruirTodo();
 });
