@@ -17,28 +17,12 @@ function humedadAbs(T, HR) {
   return (0.62198 * pv) / (P - pv);
 }
 function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
-function dist2D(a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1]); }
 
 // ============================================
 //  ESTADO
-//  Forma (solo visual/dibujo en minimapa)
-//  Medidas térmicas (para cálculo)
 // ============================================
 const estado = {
-  // Forma dibujada en el minimapa (solo referencia visual)
-  forma: [
-    [-3.55, -1.65],
-    [ 3.55, -0.90],
-    [ 3.55,  0.90],
-    [-3.55,  1.65],
-  ],
-  // Dimensiones para cálculo térmico (inputs numéricos)
-  dim: {
-    L: 7.10,
-    A: 3.30,
-    B: 1.80,
-    H: 2.10,
-  },
+  dim: { L: 7.10, A: 3.30, B: 1.80, H: 2.10 },
   puertaIzq: { z: 0 },
   puertaDer: { z: 0 },
   difusores: [
@@ -47,72 +31,39 @@ const estado = {
     { x: 0, z: 0 },
     { x: 0, z: 0 },
   ],
-  zoomMinimap: 1.0,
 };
 
 // ============================================
-//  GEOMETRÍA PARA CÁLCULO (a partir de L, A, B)
+//  GEOMETRÍA TÉRMICA (orientación coherente con el minimapa)
+//  Vistas en planta:
+//    X = largo (izq → der)
+//    Z = ancho (arriba → abajo)
+//  V1 = inf-izq, V2 = inf-der, V3 = sup-der, V4 = sup-izq
+//  Izquierda = A (vértices V1, V4)
+//  Derecha   = B (vértices V2, V3)
 // ============================================
 function getVerticesTermicos() {
   const L = estado.dim.L;
   const A = estado.dim.A;
   const B = estado.dim.B;
-  const eps = 1e-4;
-
-  if (Math.abs(A - B) < eps) {
-    // Rectángulo
-    const W = A;
-    return {
-      verts: [
-        [-L / 2, -W / 2],
-        [ L / 2, -W / 2],
-        [ L / 2,  W / 2],
-        [-L / 2,  W / 2],
-      ],
-      esRect: true,
-    };
-  }
-
-  // Trapecio con A izquierda y B derecha
-  return {
-    verts: [
-      [-L / 2, -A / 2],
-      [ L / 2, -B / 2],
-      [ L / 2,  B / 2],
-      [-L / 2,  A / 2],
-    ],
-    esRect: false,
-  };
+  // En coordenadas de pantalla (Z hacia abajo)
+  const v1 = [-L / 2,  A / 2]; // inf-izq (Z positivo = abajo en pantalla)
+  const v2 = [ L / 2,  B / 2]; // inf-der
+  const v3 = [ L / 2, -B / 2]; // sup-der
+  const v4 = [-L / 2, -A / 2]; // sup-izq
+  return [v1, v2, v3, v4];
 }
 
-// Geometría del polígono de la FORMA dibujada (solo para el minimapa)
-function geometriaForma(verts) {
-  let area = 0, perimetro = 0;
-  const n = verts.length;
-  for (let i = 0; i < n; i++) {
-    const [x1, z1] = verts[i];
-    const [x2, z2] = verts[(i + 1) % n];
-    area += x1 * z2 - x2 * z1;
-    perimetro += Math.hypot(x2 - x1, z2 - z1);
-  }
-  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-  verts.forEach(([x, z]) => {
-    minX = Math.min(minX, x); maxX = Math.max(maxX, x);
-    minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
-  });
-  return {
-    area: Math.abs(area) / 2,
-    perimetro,
-    bbox: { minX, maxX, minZ, maxZ },
-  };
-}
-
-// Geometría del polígono térmico (para el 3D y los cálculos)
 function geometriaTermica() {
-  const { verts, esRect } = getVerticesTermicos();
+  const verts = getVerticesTermicos();
+  const L = estado.dim.L;
+  const A = estado.dim.A;
+  const B = estado.dim.B;
+  const esRect = Math.abs(A - B) < 1e-4;
+
   let area = 0, perimetro = 0;
-  const n = verts.length;
   let cx = 0, cz = 0;
+  const n = verts.length;
   for (let i = 0; i < n; i++) {
     const [x1, z1] = verts[i];
     const [x2, z2] = verts[(i + 1) % n];
@@ -121,26 +72,28 @@ function geometriaTermica() {
     cx += (x1 + x2) * (x1 * z2 - x2 * z1);
     cz += (z1 + z2) * (x1 * z2 - x2 * z1);
   }
-  const A = Math.abs(area) / 2;
+  const areaAbs = Math.abs(area) / 2;
   if (Math.abs(area) > 1e-6) {
     cx = cx / (6 * (area / 2));
     cz = cz / (6 * (area / 2));
   }
+
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   verts.forEach(([x, z]) => {
     minX = Math.min(minX, x); maxX = Math.max(maxX, x);
     minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
   });
+
   return {
     verts,
     esRect,
-    area: A,
+    area: areaAbs,
     perimetro,
     centroide: [cx, cz],
     bbox: { minX, maxX, minZ, maxZ },
-    largo: maxX - minX,
-    anchoIzq: estado.dim.A,
-    anchoDer: estado.dim.B,
+    largo: L,
+    anchoIzq: A,
+    anchoDer: B,
   };
 }
 
@@ -161,7 +114,7 @@ function puntoDentroPoligono(x, z, verts) {
 // ============================================
 let scene, camera, renderer, controls;
 let cuartoGroup = null;
-let autoRotate = false; // ❌ sin rotación automática al abrir
+let autoRotate = false;
 
 function init3D() {
   const container = document.getElementById("canvas3d");
@@ -210,7 +163,6 @@ function init3D() {
   animate();
   leerEstadoDesdeInputs();
   reconstruirTodo();
-  dibujarMinimapa();
 }
 
 function onResize() {
@@ -256,7 +208,7 @@ function reconstruirTodo() {
   construirCuarto(g, H);
   calcular(g, H);
   actualizarTags(g, H);
-  dibujarMinimapa();
+  dibujarMinimapa(g);
 }
 
 function actualizarTags(g, H) {
@@ -287,6 +239,10 @@ function construirCuarto(g, H) {
   const [cx, cz] = g.centroide;
   const vertsCentrados = g.verts.map(([x, z]) => [x - cx, z - cz]);
 
+  // En Three.js: Shape se construye en XY, luego se rota a XZ.
+  // Para que la orientación coincida con el minimapa (Z hacia abajo),
+  // usamos (x, z) tal cual y rotamos -PI/2 en X: (x, z) → (x, 0, -z).
+  // Para compensar, invertimos z al construir el Shape.
   const shape = new THREE.Shape();
   vertsCentrados.forEach(([x, z], i) => {
     if (i === 0) shape.moveTo(x, z);
@@ -365,7 +321,9 @@ function agregarPuertas(vertsCentrados, H) {
     cuartoGroup.add(puerta);
   }
 
-  ponerPuerta(n - 1, 0, estado.puertaIzq.z);
+  // V1→V4 es pared izquierda (arista 3→0)
+  ponerPuerta(3, 0, estado.puertaIzq.z);
+  // V2→V3 es pared derecha (arista 1→2)
   ponerPuerta(1, 2 % n, estado.puertaDer.z);
 }
 
@@ -566,7 +524,7 @@ function crearParticulasFrio(vertsCentrados, H) {
 }
 
 // ============================================
-//  CÁLCULO TÉRMICO (usa dimensiones térmicas)
+//  CÁLCULO
 // ============================================
 function calcular(g, H) {
   const Tint = parseFloat(document.getElementById("tint").value);
@@ -696,42 +654,13 @@ function calcular(g, H) {
 }
 
 // ============================================
-//  MINI-MAPA: SOLO DIBUJO DE FORMA
+//  MINI-MAPA (usa las mismas dimensiones térmicas)
 // ============================================
-let arrastre = null;
-
-function getTransformMinimap(canvas) {
-  const verts = estado.forma;
-  const g = geometriaForma(verts);
-  const { minX, maxX, minZ, maxZ } = g.bbox;
-  const W = canvas.width, Hc = canvas.height;
-  const margin = 30;
-  const spanX = Math.max(0.5, maxX - minX);
-  const spanZ = Math.max(0.5, maxZ - minZ);
-  const baseScale = Math.min((W - margin * 2) / spanX, (Hc - margin * 2) / spanZ);
-  const scale = baseScale * estado.zoomMinimap;
-  const midX = (minX + maxX) / 2;
-  const midZ = (minZ + maxZ) / 2;
-  const offX = W / 2;
-  const offY = Hc / 2;
-  return { scale, offX, offY, midX, midZ };
-}
-
-function mundoACanvas(x, z, tr) {
-  return [tr.offX + (x - tr.midX) * tr.scale, tr.offY + (z - tr.midZ) * tr.scale];
-}
-function canvasAMundo(cx, cy, tr) {
-  return [(cx - tr.offX) / tr.scale + tr.midX, (cy - tr.offY) / tr.scale + tr.midZ];
-}
-
-function dibujarMinimapa() {
+function dibujarMinimapa(g) {
   const canvas = document.getElementById("minimap");
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
   const W = canvas.width, Hc = canvas.height;
-  const verts = estado.forma;
-  const g = geometriaForma(verts);
-  const tr = getTransformMinimap(canvas);
 
   ctx.fillStyle = "#0b1120";
   ctx.fillRect(0, 0, W, Hc);
@@ -745,139 +674,76 @@ function dibujarMinimapa() {
     ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, Hc); ctx.stroke();
   }
 
-  if (verts.length >= 3) {
-    ctx.beginPath();
-    verts.forEach(([x, z], i) => {
-      const [cx, cy] = mundoACanvas(x, z, tr);
-      if (i === 0) ctx.moveTo(cx, cy);
-      else ctx.lineTo(cx, cy);
-    });
-    ctx.closePath();
-    ctx.fillStyle = "rgba(56, 189, 248, 0.12)";
-    ctx.fill();
-    ctx.strokeStyle = "#38bdf8";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  } else if (verts.length === 2) {
-    const [a, b] = verts;
-    const [ax, ay] = mundoACanvas(a[0], a[1], tr);
-    const [bx, by] = mundoACanvas(b[0], b[1], tr);
-    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by);
-    ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2; ctx.stroke();
-  }
+  const { minX, maxX, minZ, maxZ } = g.bbox;
+  const margin = 30;
+  const spanX = Math.max(0.5, maxX - minX);
+  const spanZ = Math.max(0.5, maxZ - minZ);
+  const scale = Math.min((W - margin * 2) / spanX, (Hc - margin * 2) / spanZ);
+  const offX = W / 2;
+  const offY = Hc / 2;
+  const midX = (minX + maxX) / 2;
+  const midZ = (minZ + maxZ) / 2;
 
-  // Vértices arrastrables
-  verts.forEach(([x, z], i) => {
-    const [cx, cy] = mundoACanvas(x, z, tr);
+  const toCanvas = (x, z) => [offX + (x - midX) * scale, offY + (z - midZ) * scale];
+
+  // Polígono
+  ctx.beginPath();
+  g.verts.forEach(([x, z], i) => {
+    const [cx, cy] = toCanvas(x, z);
+    if (i === 0) ctx.moveTo(cx, cy);
+    else ctx.lineTo(cx, cy);
+  });
+  ctx.closePath();
+  ctx.fillStyle = "rgba(56, 189, 248, 0.12)";
+  ctx.fill();
+  ctx.strokeStyle = "#38bdf8";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Vértices etiquetados
+  g.verts.forEach(([x, z], i) => {
+    const [cx, cy] = toCanvas(x, z);
     ctx.beginPath();
-    ctx.arc(cx, cy, 7, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 6, 0, Math.PI * 2);
     ctx.fillStyle = "#38bdf8";
     ctx.fill();
-    ctx.strokeStyle = "#0b1120"; ctx.lineWidth = 2; ctx.stroke();
+    ctx.strokeStyle = "#0b1120"; ctx.lineWidth = 1.5; ctx.stroke();
     ctx.fillStyle = "#0b1120"; ctx.font = "bold 9px sans-serif";
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText(`V${i + 1}`, cx, cy);
   });
 
+  // A (izquierda) y B (derecha) y L (abajo)
+  const [ax, ay] = toCanvas(minX, minZ);
+  const [bx, by] = toCanvas(minX, maxZ);
+  ctx.strokeStyle = "#22c55e"; ctx.setLineDash([4, 3]);
+  ctx.beginPath(); ctx.moveTo(ax - 12, ay); ctx.lineTo(bx - 12, by); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = "#22c55e"; ctx.font = "bold 10px sans-serif";
+  ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  ctx.fillText(`A=${g.anchoIzq.toFixed(2)}`, ax - 14, (ay + by) / 2);
+
+  const [cx2, cy2] = toCanvas(maxX, minZ);
+  const [dx2, dy2] = toCanvas(maxX, maxZ);
+  ctx.strokeStyle = "#a855f7"; ctx.setLineDash([4, 3]);
+  ctx.beginPath(); ctx.moveTo(cx2 + 12, cy2); ctx.lineTo(dx2 + 12, dy2); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = "#a855f7"; ctx.font = "bold 10px sans-serif";
+  ctx.textAlign = "left"; ctx.textBaseline = "middle";
+  ctx.fillText(`B=${g.anchoDer.toFixed(2)}`, cx2 + 14, (cy2 + dy2) / 2);
+
+  const [lx1, ly1] = toCanvas(minX, maxZ);
+  const [lx2, ly2] = toCanvas(maxX, maxZ);
+  ctx.strokeStyle = "#38bdf8"; ctx.setLineDash([4, 3]);
+  ctx.beginPath(); ctx.moveTo(lx1, ly1 + 12); ctx.lineTo(lx2, ly2 + 12); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = "#38bdf8"; ctx.font = "bold 10px sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  ctx.fillText(`L=${g.largo.toFixed(2)}`, (lx1 + lx2) / 2, ly1 + 14);
+
   ctx.fillStyle = "#94a3b8"; ctx.font = "10px sans-serif";
   ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
-  ctx.fillText(`Dibujo libre · ${verts.length} vértices · Zoom ${estado.zoomMinimap.toFixed(1)}x`, 8, Hc - 8);
-}
-
-function eventoAMundo(ev) {
-  const canvas = document.getElementById("minimap");
-  const rect = canvas.getBoundingClientRect();
-  const cx = (ev.clientX - rect.left) * (canvas.width / rect.width);
-  const cy = (ev.clientY - rect.top) * (canvas.height / rect.height);
-  const tr = getTransformMinimap(canvas);
-  return canvasAMundo(cx, cy, tr);
-}
-
-function buscarCercano(wx, wz) {
-  const verts = estado.forma;
-  const canvas = document.getElementById("minimap");
-  const tr = getTransformMinimap(canvas);
-  const radio = 12 / tr.scale;
-
-  let best = null, bestD = radio;
-  verts.forEach(([x, z], i) => {
-    const d = dist2D([wx, wz], [x, z]);
-    if (d < bestD) { bestD = d; best = { tipo: "vertice", index: i }; }
-  });
-  return best;
-}
-
-function bindMinimap() {
-  const canvas = document.getElementById("minimap");
-  if (!canvas) return;
-
-  canvas.addEventListener("mousedown", (ev) => {
-    const [wx, wz] = eventoAMundo(ev);
-    const target = buscarCercano(wx, wz);
-    if (target) {
-      arrastre = target;
-      canvas.style.cursor = "grabbing";
-    }
-  });
-
-  canvas.addEventListener("mousemove", (ev) => {
-    const [wx, wz] = eventoAMundo(ev);
-    if (!arrastre) {
-      const target = buscarCercano(wx, wz);
-      canvas.style.cursor = target ? "grab" : "crosshair";
-      return;
-    }
-    if (arrastre.tipo === "vertice") {
-      estado.forma[arrastre.index] = [clamp(wx, -25, 25), clamp(wz, -25, 25)];
-      dibujarMinimapa();
-    }
-  });
-
-  window.addEventListener("mouseup", () => {
-    arrastre = null;
-    canvas.style.cursor = "crosshair";
-  });
-
-  canvas.addEventListener("wheel", (ev) => {
-    ev.preventDefault();
-    const delta = ev.deltaY > 0 ? -0.1 : 0.1;
-    estado.zoomMinimap = clamp(estado.zoomMinimap + delta, 0.5, 3.0);
-    dibujarMinimapa();
-  }, { passive: false });
-}
-
-function bindBotonesMinimapa() {
-  document.getElementById("btnAddVertice").addEventListener("click", () => {
-    if (estado.forma.length >= 8) return;
-    let bestI = 0, bestLen = 0;
-    for (let i = 0; i < estado.forma.length; i++) {
-      const a = estado.forma[i];
-      const b = estado.forma[(i + 1) % estado.forma.length];
-      const len = dist2D(a, b);
-      if (len > bestLen) { bestLen = len; bestI = i; }
-    }
-    const a = estado.forma[bestI];
-    const b = estado.forma[(bestI + 1) % estado.forma.length];
-    estado.forma.splice(bestI + 1, 0, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
-    dibujarMinimapa();
-  });
-
-  document.getElementById("btnQuitarVertice").addEventListener("click", () => {
-    if (estado.forma.length > 3) {
-      estado.forma.pop();
-      dibujarMinimapa();
-    }
-  });
-
-  document.getElementById("btnResetForma").addEventListener("click", () => {
-    estado.forma = [
-      [-3.55, -1.65],
-      [ 3.55, -0.90],
-      [ 3.55,  0.90],
-      [-3.55,  1.65],
-    ];
-    dibujarMinimapa();
-  });
+  ctx.fillText(`Área ${g.area.toFixed(1)} m² · Perím ${g.perimetro.toFixed(1)} m`, 8, Hc - 8);
 }
 
 // ============================================
@@ -911,9 +777,6 @@ function bindInputs() {
     leerEstadoDesdeInputs();
     reconstruirTodo();
   });
-
-  bindMinimap();
-  bindBotonesMinimapa();
 }
 
 window.addEventListener("DOMContentLoaded", () => {
