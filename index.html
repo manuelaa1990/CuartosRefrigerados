@@ -3,48 +3,49 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>🧊 Calculadora 3D - Cuartos Refrigerados</title>
+  <title>🧊 Cuarto Frío 3D - Trapezoidal (Cateto Recto)</title>
   <link rel="stylesheet" href="styles.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 </head>
 <body>
   <header>
-    <h1>🧊 Calculadora 3D de Cuartos Refrigerados</h1>
-    <p>Ancho asimétrico con cateto recto · difusor dimensionado</p>
+    <h1>🧊 Cuarto Frío 3D (Geometría Trapezoidal / Cateto Inclinado)</h1>
+    <p>Ingresa 7.10 × (3.30 / 1.80) × 2.10 y verás exactamente tu plano</p>
   </header>
 
   <main class="layout">
+    <!-- FORMULARIO -->
     <aside class="panel">
       <h2>📐 Dimensiones del cuarto</h2>
       <div class="row">
         <label>Largo L (m)</label>
-        <input type="number" id="largo" value="5" step="0.1" min="0.5" max="30" />
+        <input type="number" id="largo" value="7.10" step="0.1" min="0.5" max="40" />
       </div>
       <div class="row">
-        <label>Ancho A (m)</label>
-        <input type="number" id="anchoA" value="4" step="0.1" min="0.5" max="30" />
+        <label>Ancho izq. A (m)</label>
+        <input type="number" id="anchoA" value="3.30" step="0.1" min="0.5" max="20" />
       </div>
       <div class="row">
-        <label>Ancho B (m)</label>
-        <input type="number" id="anchoB" value="3" step="0.1" min="0.5" max="30" />
+        <label>Ancho der. B (m)</label>
+        <input type="number" id="anchoB" value="1.80" step="0.1" min="0.5" max="20" />
       </div>
       <p class="hint-small">
-        💡 Si <b>A = B</b> → rectangular.<br>
-        Si <b>A ≠ B</b> → unión por <b>cateto recto</b> a lo largo de L.
+        💡 Lados paralelos: <b>A</b> (izquierda) y <b>B</b> (derecha).<br>
+        La unión superior es una <b>recta inclinada continua</b> (cateto).
       </p>
       <div class="row">
         <label>Alto H (m)</label>
-        <input type="number" id="alto" value="2.5" step="0.1" min="0.5" max="10" />
+        <input type="number" id="alto" value="2.10" step="0.1" min="0.5" max="10" />
       </div>
 
       <h2>🌡️ Condiciones térmicas</h2>
       <div class="row">
-        <label>Temperatura interior (°C)</label>
+        <label>Temp. interior (°C)</label>
         <input type="number" id="tint" value="2" step="0.5" />
       </div>
       <div class="row">
-        <label>Temperatura exterior (°C)</label>
+        <label>Temp. exterior (°C)</label>
         <input type="number" id="text" value="30" step="0.5" />
       </div>
       <div class="row">
@@ -56,15 +57,15 @@
       <div class="row">
         <label>Material</label>
         <select id="aislamiento">
-          <option value="0.022">Poliuretano inyectado (λ=0,022)</option>
-          <option value="0.025" selected>Poliuretano panel (λ=0,025)</option>
-          <option value="0.030">Poliestireno (λ=0,030)</option>
-          <option value="0.040">Lana mineral (λ=0,040)</option>
+          <option value="0.022">Poliuretano inyectado (0,022)</option>
+          <option value="0.025" selected>Poliuretano panel (0,025)</option>
+          <option value="0.030">Poliestireno (0,030)</option>
+          <option value="0.040">Lana mineral (0,040)</option>
         </select>
       </div>
       <div class="row">
         <label>Espesor (mm)</label>
-        <input type="number" id="espesor" value="100" step="10" min="20" />
+        <input type="number" id="espesor" value="150" step="10" min="20" />
       </div>
 
       <h2>📦 Producto y uso</h2>
@@ -72,7 +73,7 @@
         <label>Producto</label>
         <select id="producto">
           <option value="1.80">Frutas y verduras</option>
-          <option value="2.10">Carne fresca</option>
+          <option value="2.10" selected>Carne fresca</option>
           <option value="1.90">Pescado fresco</option>
           <option value="1.60">Lácteos</option>
           <option value="1.55">Congelados</option>
@@ -81,7 +82,7 @@
       </div>
       <div class="row">
         <label>Masa (kg/día)</label>
-        <input type="number" id="masa" value="200" step="10" min="0" />
+        <input type="number" id="masa" value="500" step="10" min="0" />
       </div>
       <div class="row">
         <label>Personas</label>
@@ -97,18 +98,18 @@
       </div>
       <div class="row">
         <label>Motores (W)</label>
-        <input type="number" id="motores" value="300" min="0" />
+        <input type="number" id="motores" value="400" min="0" />
       </div>
       <div class="row">
         <label>Seguridad (%)</label>
         <input type="number" id="seguridad" value="15" min="0" max="50" />
       </div>
 
-      <h2>🌀 Difusor / Evaporador</h2>
+      <h2>🌀 Evaporador / Difusor</h2>
       <div class="row">
         <label>Tipo de difusor</label>
         <select id="tipoDifusor">
-          <option value="rejilla" selected>Rejilla cuadrada (4 vías)</option>
+          <option value="rejilla" selected>Unidad piso 2 ventiladores</option>
           <option value="tobera">Tobera rotacional</option>
           <option value="panel">Panel perforado</option>
           <option value="lineal">Rejilla lineal</option>
@@ -124,27 +125,40 @@
       </div>
       <div class="row">
         <label>Nº difusores (0=auto)</label>
-        <input type="number" id="numDifusores" value="0" step="1" min="0" max="20" />
+        <input type="number" id="numDifusores" value="1" step="1" min="0" max="20" />
       </div>
 
       <button id="btnCalcular">🔄 Recalcular</button>
     </aside>
 
+    <!-- VISOR 3D -->
     <section class="viewport">
       <div id="canvas3d"></div>
+
+      <!-- Cuadro flotante central (como en el plano) -->
+      <div class="plano-overlay" id="planoOverlay">
+        <div>Área: <b id="ovArea">18.1</b> m²</div>
+        <div>Volumen: <b id="ovVol">38.0</b> m³</div>
+        <div>Altura: <b id="ovAlt">2.10</b> m</div>
+        <div>Capacidad útil: hasta <b id="ovCap">6,000</b> kg</div>
+      </div>
+
       <div class="overlay-info">
         <span>🖱️ Arrastra para rotar · Rueda para zoom · <b>R</b> auto-rotar</span>
       </div>
+
       <div class="dimension-tags">
-        <span class="tag tag-l" id="tagL">L: 5.0 m</span>
-        <span class="tag tag-wa" id="tagWA">A: 4.0 m</span>
-        <span class="tag tag-wb" id="tagWB">B: 3.0 m</span>
-        <span class="tag tag-h" id="tagH">H: 2.5 m</span>
+        <span class="tag tag-l" id="tagL">L: 7.10 m</span>
+        <span class="tag tag-wa" id="tagWA">A: 3.30 m</span>
+        <span class="tag tag-wb" id="tagWB">B: 1.80 m</span>
+        <span class="tag tag-h" id="tagH">H: 2.10 m</span>
       </div>
-      <div class="shape-badge" id="shapeBadge">Rectangular</div>
+
+      <div class="shape-badge" id="shapeBadge">Trapecio (cateto recto)</div>
       <div class="difusor-badge" id="difusorBadge">🌀 Difusor: —</div>
     </section>
 
+    <!-- RESULTADOS -->
     <aside class="panel results" id="resultados">
       <h2>📊 Resultados</h2>
       <p class="hint">Ingresa los datos para calcular.</p>
