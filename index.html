@@ -3,15 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>🧊 Cuarto Frío 3D - Trapezoidal (Difusores y Puertas Editables)</title>
+  <title>🧊 Cuarto Frío 3D - Trapezoidal (Mini-mapa editable)</title>
   <link rel="stylesheet" href="styles.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 </head>
 <body>
   <header>
-    <h1>🧊 Cuarto Frío 3D (Geometría Trapezoidal + Difusores/Puertas editables)</h1>
-    <p>Ingresa 7.10 × (3.30 / 1.80) × 2.10 · arrastra puertas y difusores en el mini-mapa</p>
+    <h1>🧊 Cuarto Frío 3D - Geometría Trapezoidal</h1>
+    <p>Arrastra esquinas, puertas y difusores en el mini-mapa · cálculo en tiempo real</p>
   </header>
 
   <main class="layout">
@@ -20,7 +20,7 @@
       <h2>📐 Dimensiones del cuarto</h2>
       <div class="row">
         <label>Largo L (m)</label>
-        <input type="number" id="largo" value="7.10" step="0.1" min="0.5" max="40" />
+        <input type="number" id="largo" value="7.10" step="0.1" min="1" max="40" />
       </div>
       <div class="row">
         <label>Ancho izq. A (m)</label>
@@ -31,46 +31,32 @@
         <input type="number" id="anchoB" value="1.80" step="0.1" min="0.5" max="20" />
       </div>
       <p class="hint-small">
-        💡 La unión superior es una <b>recta inclinada continua</b> (cateto).
+        💡 Arrastra los <b>círculos celestes</b> del mini-mapa para cambiar L, A o B.
       </p>
       <div class="row">
         <label>Alto H (m)</label>
         <input type="number" id="alto" value="2.10" step="0.1" min="0.5" max="10" />
       </div>
 
-      <h2>🗺️ Mini-mapa (arrastra)</h2>
+      <h2>🗺️ Mini-mapa interactivo</h2>
       <div class="minimap-wrap">
-        <canvas id="minimap" width="260" height="220"></canvas>
+        <canvas id="minimap" width="280" height="240"></canvas>
         <p class="hint-small">
-          🟧 Puertas · 🟪 Difusores. Arrastra con el mouse.
+          🔵 Esquinas (dimensionar) · 🟧 Puertas · 🟪 Difusores
         </p>
       </div>
 
       <h2>🚪 Puertas</h2>
-      <div class="row">
-        <label>Puerta izq. X (m)</label>
-        <input type="number" id="puertaIzqX" value="0" step="0.1" />
-      </div>
-      <div class="row">
-        <label>Puerta izq. Z (m)</label>
-        <input type="number" id="puertaIzqZ" value="0" step="0.1" />
-      </div>
-      <div class="row">
-        <label>Puerta der. X (m)</label>
-        <input type="number" id="puertaDerX" value="0" step="0.1" />
-      </div>
-      <div class="row">
-        <label>Puerta der. Z (m)</label>
-        <input type="number" id="puertaDerZ" value="0" step="0.1" />
-      </div>
+      <div class="row"><label>Puerta izq. Z (m)</label><input type="number" id="puertaIzqZ" value="0" step="0.1" /></div>
+      <div class="row"><label>Puerta der. Z (m)</label><input type="number" id="puertaDerZ" value="0" step="0.1" /></div>
 
       <h2>🌀 Difusores</h2>
       <div class="row">
-        <label>Tipo de difusor</label>
+        <label>Tipo</label>
         <select id="tipoDifusor">
           <option value="bajoperfil" selected>Bajo perfil techo (frontal)</option>
           <option value="biflujo">Techo biflujo</option>
-          <option value="piso">Evaporador piso 2 ventiladores</option>
+          <option value="piso">Evaporador piso 2 vent.</option>
           <option value="tobera">Tobera rotacional</option>
         </select>
       </div>
@@ -79,71 +65,40 @@
         <input type="number" id="numDifusores" value="2" step="1" min="1" max="4" />
       </div>
 
-      <!-- Coordenadas de difusores (4 fijos para simplificar UI) -->
       <div class="dif-coords">
         <div class="row"><label>Dif. 1 X / Z</label>
-          <div class="pair">
-            <input type="number" id="dif1X" value="-2.0" step="0.1" />
-            <input type="number" id="dif1Z" value="0.5" step="0.1" />
-          </div>
+          <div class="pair"><input type="number" id="dif1X" value="-2.0" step="0.1" /><input type="number" id="dif1Z" value="0.5" step="0.1" /></div>
         </div>
         <div class="row"><label>Dif. 2 X / Z</label>
-          <div class="pair">
-            <input type="number" id="dif2X" value="2.0" step="0.1" />
-            <input type="number" id="dif2Z" value="-0.2" step="0.1" />
-          </div>
+          <div class="pair"><input type="number" id="dif2X" value="2.0" step="0.1" /><input type="number" id="dif2Z" value="-0.2" step="0.1" /></div>
         </div>
         <div class="row"><label>Dif. 3 X / Z</label>
-          <div class="pair">
-            <input type="number" id="dif3X" value="0" step="0.1" />
-            <input type="number" id="dif3Z" value="0" step="0.1" />
-          </div>
+          <div class="pair"><input type="number" id="dif3X" value="0" step="0.1" /><input type="number" id="dif3Z" value="0" step="0.1" /></div>
         </div>
         <div class="row"><label>Dif. 4 X / Z</label>
-          <div class="pair">
-            <input type="number" id="dif4X" value="0" step="0.1" />
-            <input type="number" id="dif4Z" value="0" step="0.1" />
-          </div>
+          <div class="pair"><input type="number" id="dif4X" value="0" step="0.1" /><input type="number" id="dif4Z" value="0" step="0.1" /></div>
         </div>
       </div>
 
-      <div class="row">
-        <label>Velocidad descarga (m/s)</label>
-        <input type="number" id="velDifusor" value="2.5" step="0.1" min="1" max="6" />
-      </div>
-      <div class="row">
-        <label>ΔT del aire (K)</label>
-        <input type="number" id="deltaTaire" value="6" step="0.5" min="3" max="12" />
-      </div>
+      <div class="row"><label>Velocidad (m/s)</label><input type="number" id="velDifusor" value="2.5" step="0.1" min="1" max="6" /></div>
+      <div class="row"><label>ΔT aire (K)</label><input type="number" id="deltaTaire" value="6" step="0.5" min="3" max="12" /></div>
 
       <h2>🌡️ Condiciones térmicas</h2>
-      <div class="row">
-        <label>Temp. interior (°C)</label>
-        <input type="number" id="tint" value="2" step="0.5" />
-      </div>
-      <div class="row">
-        <label>Temp. exterior (°C)</label>
-        <input type="number" id="text" value="30" step="0.5" />
-      </div>
-      <div class="row">
-        <label>Humedad relativa (%)</label>
-        <input type="number" id="hr" value="60" step="1" min="0" max="100" />
-      </div>
+      <div class="row"><label>Temp. interior (°C)</label><input type="number" id="tint" value="2" step="0.5" /></div>
+      <div class="row"><label>Temp. exterior (°C)</label><input type="number" id="text" value="30" step="0.5" /></div>
+      <div class="row"><label>Humedad (%)</label><input type="number" id="hr" value="60" step="1" min="0" max="100" /></div>
 
       <h2>🧱 Aislamiento</h2>
       <div class="row">
         <label>Material</label>
         <select id="aislamiento">
-          <option value="0.022">Poliuretano inyectado (0,022)</option>
-          <option value="0.025" selected>Poliuretano panel (0,025)</option>
-          <option value="0.030">Poliestireno (0,030)</option>
-          <option value="0.040">Lana mineral (0,040)</option>
+          <option value="0.022">Poliuretano inyectado</option>
+          <option value="0.025" selected>Poliuretano panel</option>
+          <option value="0.030">Poliestireno</option>
+          <option value="0.040">Lana mineral</option>
         </select>
       </div>
-      <div class="row">
-        <label>Espesor (mm)</label>
-        <input type="number" id="espesor" value="150" step="10" min="20" />
-      </div>
+      <div class="row"><label>Espesor (mm)</label><input type="number" id="espesor" value="150" step="10" min="20" /></div>
 
       <h2>📦 Producto y uso</h2>
       <div class="row">
@@ -157,30 +112,12 @@
           <option value="0.00">Vacío</option>
         </select>
       </div>
-      <div class="row">
-        <label>Masa (kg/día)</label>
-        <input type="number" id="masa" value="500" step="10" min="0" />
-      </div>
-      <div class="row">
-        <label>Personas</label>
-        <input type="number" id="personas" value="2" min="0" />
-      </div>
-      <div class="row">
-        <label>Luces (h/día)</label>
-        <input type="number" id="luces" value="4" min="0" max="24" />
-      </div>
-      <div class="row">
-        <label>Potencia luz (W)</label>
-        <input type="number" id="potluz" value="100" min="0" />
-      </div>
-      <div class="row">
-        <label>Motores (W)</label>
-        <input type="number" id="motores" value="400" min="0" />
-      </div>
-      <div class="row">
-        <label>Seguridad (%)</label>
-        <input type="number" id="seguridad" value="15" min="0" max="50" />
-      </div>
+      <div class="row"><label>Masa (kg/día)</label><input type="number" id="masa" value="500" step="10" min="0" /></div>
+      <div class="row"><label>Personas</label><input type="number" id="personas" value="2" min="0" /></div>
+      <div class="row"><label>Luces (h/día)</label><input type="number" id="luces" value="4" min="0" max="24" /></div>
+      <div class="row"><label>Pot. luz (W)</label><input type="number" id="potluz" value="100" min="0" /></div>
+      <div class="row"><label>Motores (W)</label><input type="number" id="motores" value="400" min="0" /></div>
+      <div class="row"><label>Seguridad (%)</label><input type="number" id="seguridad" value="15" min="0" max="50" /></div>
 
       <button id="btnCalcular">🔄 Recalcular</button>
     </aside>
