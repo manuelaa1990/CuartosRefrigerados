@@ -18,7 +18,6 @@ html, body {
   color: var(--text);
   overflow: hidden;
 }
-
 header {
   text-align: center;
   padding: .7rem 1rem;
@@ -30,14 +29,13 @@ header p { color: var(--muted); font-size: .8rem; margin-top: .15rem; }
 
 .layout {
   display: grid;
-  grid-template-columns: 320px 1fr 330px;
+  grid-template-columns: 330px 1fr 330px;
   height: calc(100vh - 64px);
 }
 @media (max-width: 1150px) {
   .layout { grid-template-columns: 1fr; grid-template-rows: auto 62vh auto; height: auto; overflow: auto; }
   html, body { overflow: auto; }
 }
-
 .panel {
   background: var(--panel);
   padding: 1rem;
@@ -47,7 +45,6 @@ header p { color: var(--muted); font-size: .8rem; margin-top: .15rem; }
 .panel.results { border-right: none; border-left: 1px solid var(--border); }
 .panel::-webkit-scrollbar { width: 6px; }
 .panel::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
-
 .panel h2 {
   font-size: .9rem;
   color: var(--accent);
@@ -58,7 +55,7 @@ header p { color: var(--muted); font-size: .8rem; margin-top: .15rem; }
 }
 .panel h2:first-child { margin-top: 0; }
 
-.row { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-bottom: .5rem; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-bottom: .45rem; }
 .row label { font-size: .8rem; color: #cbd5e1; flex: 1; }
 .row input, .row select {
   width: 100px; padding: .32rem .45rem; border-radius: 6px;
@@ -75,7 +72,7 @@ header p { color: var(--muted); font-size: .8rem; margin-top: .15rem; }
 .hint-small {
   font-size: .7rem; color: var(--muted);
   background: rgba(56,189,248,.08); padding: .4rem .5rem;
-  border-radius: 6px; margin: .3rem 0 .6rem; line-height: 1.4;
+  border-radius: 6px; margin: .3rem 0 .6rem; line-height: 1.45;
 }
 
 .minimap-wrap {
@@ -89,10 +86,10 @@ header p { color: var(--muted); font-size: .8rem; margin-top: .15rem; }
 }
 
 button {
-  width: 100%; margin-top: 1rem; padding: .7rem;
+  width: 100%; margin-top: 1rem; padding: .65rem;
   background: linear-gradient(135deg, var(--accent), var(--accent2));
   color: #0b1120; font-weight: 700; border: none;
-  border-radius: 8px; cursor: pointer; font-size: .9rem; transition: .2s;
+  border-radius: 8px; cursor: pointer; font-size: .85rem; transition: .2s;
 }
 button:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(56,189,248,.4); }
 
