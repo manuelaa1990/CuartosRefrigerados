@@ -153,6 +153,27 @@ function reconstruirTodo() {
   sincronizarInputsLados();
   pintarAvisoPlanta();
   pintarPosicionesEquipos();
+  if (typeof notificarCambioPlantaFlujo === "function") notificarCambioPlantaFlujo();
+}
+
+/* ---------- pestañas: cálculo térmico / simulación de flujo ---------- */
+function mostrarSeccion(nombre) {
+  const esFlujo = nombre === "flujo";
+  const sc = document.getElementById("seccionCalculo");
+  const sf = document.getElementById("seccionFlujo");
+  const tc = document.getElementById("tabCalculo");
+  const tf = document.getElementById("tabFlujo");
+  if (sc) sc.hidden = esFlujo;
+  if (sf) sf.hidden = !esFlujo;
+  if (tc) {
+    tc.classList.toggle("activo", !esFlujo);
+    tc.setAttribute("aria-selected", String(!esFlujo));
+  }
+  if (tf) {
+    tf.classList.toggle("activo", esFlujo);
+    tf.setAttribute("aria-selected", String(esFlujo));
+  }
+  if (typeof activarFlujo === "function") activarFlujo(esFlujo);
 }
 
 /* ---------- edición de la planta ---------- */
@@ -234,6 +255,9 @@ function bindInputs() {
   btn("btnL", () => aplicarPreset(PLANTA_L));
   btn("btnResetPlanta", () => aplicarPreset(PLANTA_TRAPECIO));
   btn("btnAddVertice", agregarVertice);
+  btn("tabCalculo", () => mostrarSeccion("calculo"));
+  btn("tabFlujo", () => mostrarSeccion("flujo"));
+  btn("btnSimularFlujo", () => mostrarSeccion("flujo"));
 }
 
 window.addEventListener("DOMContentLoaded", () => {
@@ -244,6 +268,11 @@ window.addEventListener("DOMContentLoaded", () => {
   } catch (err) {
     // Sin WebGL/CDN la planta y los cálculos siguen funcionando.
     console.error("No se pudo iniciar el visor 3D:", err);
+  }
+  try {
+    if (typeof initFlujo === "function") initFlujo();
+  } catch (err) {
+    console.error("No se pudo iniciar la simulación de flujo:", err);
   }
   bindInputs();
   leerEstadoDesdeInputs();

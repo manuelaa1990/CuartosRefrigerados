@@ -24,6 +24,11 @@ Sitio publicado: https://manuelaa1990.github.io/CuartosRefrigerados/
   - Los que quedan fuera de la planta se marcan y **no** se cuentan en el cálculo.
 - **Cálculo instantáneo** al cambiar cualquier parámetro.
 - Resultados en **W, kW, BTU/h, TR y kcal/h**, con avisos de velocidad, alcance y espesor.
+- **Simulación de flujo de aire dentro del recinto** (pestaña *Simulación de flujo de aire* o botón 🌬️ junto al visor 3D):
+  - Se ajusta a la planta real (polígono editable, puertas y evaporadores colocados en el minimapa; los equipos fuera de la planta no se simulan).
+  - Mapa térmico animado, partículas de aire, líneas de corriente, flechas de flujo, etiquetas de cotas y pallets/carga a escala.
+  - **Escenario editable**: carga *Bloqueados / Espaciados*, puerta *Abierta / Cerrada*, cortina de aire *Activa / Inactiva*, velocidad del ventilador (baja/media/alta) y ángulo de descarga (0–35°).
+  - **Métricas en vivo**: temperatura media, uniformidad, riesgo de cortocircuito y zonas muertas, con diagnóstico, alertas y propuestas de mejora.
 
 ## 🚀 Uso
 
@@ -31,6 +36,7 @@ Sitio publicado: https://manuelaa1990.github.io/CuartosRefrigerados/
 2. Abre `index.html` en un navegador moderno (requiere internet: Three.js se carga desde CDN).
 3. Dibuja la planta, escribe las medidas reales de cada pared y arrastra los equipos en el minimapa para ubicarlos; ajusta su tamaño (automático o medidas reales).
 4. Ajusta condiciones térmicas, aislamiento y producto: los resultados se recalculan solos.
+5. Abre la pestaña **Simulación de flujo de aire** para ver el comportamiento del aire dentro del cuarto; si cambias la planta o los equipos, pulsa **Ajustar a la planta actual** (o el botón 🌬️ del visor 3D).
 
 ### Publicar en GitHub Pages
 
@@ -62,6 +68,29 @@ El repo ya está publicado en `https://manuelaa1990.github.io/CuartosRefrigerado
 - El alcance del difusor es una aproximación: usa la ficha técnica del fabricante.
 - **Verifica con software especializado (CoolPack, Bitzer, Danfoss) y la normativa local antes de comprar equipos.**
 
+## 🌬️ Simulación de flujo de aire
+
+Simulación 2D en planta a escala real (metros), pensada para comparar escenarios y entender el reparto de aire:
+
+- **Malla**: se genera una grilla adaptativa sobre el polígono de la planta (~68 celdas en el eje mayor, celda de ~0,10 m en un cuarto de 7 × 3 m). Cada celda guarda temperatura, velocidad, calor de la fuente y peso de chorro frío.
+- **Campo de velocidad**: giro horario generado por los ventiladores (perfil más lento en el ojo y en las esquinas, refuerzo Coanda cerca de paredes y techo), chorro de descarga frontal por equipo (alcance según ángulo, velocidad y obstrucción por pallets), difusión radial para toberas y equipos de piso, y zonas de succión en la parte trasera de cada evaporador.
+- **Modelo térmico**: advección/difusión de temperatura en la grilla, inyección de frío a lo largo del chorro, recirculación por el serpentín (eficacia según velocidad de ventilador, ángulo de descarga, Coanda y pallets), fuentes de calor repartidas por área (paredes, pallets y puerta abierta) y puerta con infiltración concentrada en el umbral o frenada por la cortina de aire.
+- **Carga**: bloques de pallets a escala colocados automáticamente según el modo (bloqueados hasta el techo con pasillos estrechos, o espaciados con pasillo central); en modo bloqueado el chorro se corta en el primer pallet.
+- **Métricas**:
+  - *Temperatura media*: `Tsup + media_normalizada × (Text − Tsup)`, con `Tsup = Tint − máx(2, ΔTaire)` y `Text` exterior.
+  - *Uniformidad*: 100 % menos la dispersión relativa de temperatura (100 % = reparto perfecto).
+  - *Cortocircuito*: aire frío que retorna a la succión sin recorrer el cuarto (crece con ángulo > 8–10° y con la descarga cerca de pared).
+  - *Zonas muertas*: celdas lentas, tapadas por la carga apilada o demasiado tibias.
+
+**Resultados esperados de referencia** (trapecio 7,1 × 3,3 m, 2 equipos, Tint 2 °C / Text 30 °C):
+
+| Escenario | T media | Uniformidad | Cortocircuito | Zonas muertas |
+|---|---|---|---|---|
+| Por defecto: bloqueados, puerta abierta sin cortina, 100 %, 10° | Tint + 3…6 °C | 55–75 % | medio–alto | moderadas–severas |
+| Optimizado: espaciados, cortina activa, 145 %, −5° | Tint + 0,5…2 °C | ≥ 82 % | bajo | mínimas |
+
+> Es un **modelo orientativo de ingeniería simplificada** (sin CFD 3D, sin humedad ni cargas latentes): sirve para comparar configuraciones y justificar buenas prácticas, no sustituye una simulación CFD ni el diseño del fabricante.
+
 ## 🗂️ Estructura
 
 ```
@@ -72,5 +101,6 @@ js/difusores.js     Modelos de evaporadores: dimensionado a escala, ubicación y
 js/minimapa.js      Editor de planta sobre canvas (dibujo, cotas, arrastrar/agregar/quitar)
 js/escena3d.js      Visor Three.js (cuarto, puertas, difusores, etiquetas, partículas)
 js/calculo.js       Carga térmica, difusores y pintado de resultados
+js/flujo.js         Simulación de flujo de aire y mapa térmico en planta
 js/main.js          Lectura de inputs, lista de lados, puertas y eventos
 ```

@@ -16,7 +16,16 @@
     <p>Dibuja la planta real · ingresa las distancias de cada pared · cálculo térmico en vivo</p>
   </header>
 
-  <main class="layout">
+  <nav class="tabs" role="tablist" aria-label="Secciones de la aplicación">
+    <button type="button" class="tab-btn activo" id="tabCalculo" role="tab" aria-selected="true" aria-controls="seccionCalculo">
+      📊 Cálculo de carga térmica
+    </button>
+    <button type="button" class="tab-btn" id="tabFlujo" role="tab" aria-selected="false" aria-controls="seccionFlujo">
+      🌬️ Simulación de flujo de aire
+    </button>
+  </nav>
+
+  <main class="layout" id="seccionCalculo" role="tabpanel" aria-labelledby="tabCalculo">
     <!-- PANEL IZQUIERDO -->
     <aside class="panel">
       <h2>🗺️ Planta (dibuja la forma)</h2>
@@ -173,6 +182,7 @@
       </div>
       <div class="shape-badge" id="shapeBadge">Trapecio</div>
       <div class="difusor-badge" id="difusorBadge">🌀 Difusor: —</div>
+      <button type="button" class="btn-simular" id="btnSimularFlujo">🌬️ Simular flujo de aire</button>
       <button type="button" class="btn-centrar" id="btnCentrar">🎯 Centrar vista</button>
     </section>
 
@@ -183,11 +193,117 @@
     </aside>
   </main>
 
+  <!-- ============================================================
+       SECCIÓN 2: SIMULACIÓN DE FLUJO DE AIRE DENTRO DEL RECINTO
+       ============================================================ -->
+  <main class="layout-flujo" id="seccionFlujo" role="tabpanel" aria-labelledby="tabFlujo" hidden>
+    <aside class="panel panel-flujo">
+      <h2>🌬️ Flujo de aire en el recinto</h2>
+      <p class="hint-small" id="flujoResumen">Abre esta sección para ajustar la simulación a la planta actual.</p>
+      <button type="button" class="btn-sec btn-destacado" id="btnAjustarFlujo">🔄 Ajustar a la planta actual</button>
+
+      <h2>🎛️ Escenario</h2>
+      <div class="seg-control">
+        <div class="seg-label">Carga / pallets</div>
+        <div class="seg-btns">
+          <button type="button" id="flPalletsEsp">Espaciados</button>
+          <button type="button" id="flPalletsBloq" class="activo">Bloqueados</button>
+        </div>
+      </div>
+      <div class="seg-control">
+        <div class="seg-label">Puerta</div>
+        <div class="seg-btns">
+          <button type="button" id="flDoorOpen" class="activo">Abierta</button>
+          <button type="button" id="flDoorClosed">Cerrada</button>
+        </div>
+      </div>
+      <div class="seg-control">
+        <div class="seg-label">Cortina de aire en puerta</div>
+        <div class="seg-btns">
+          <button type="button" id="flCurtainOn">Activa</button>
+          <button type="button" id="flCurtainOff" class="activo">Inactiva</button>
+        </div>
+      </div>
+      <div class="seg-control">
+        <div class="seg-label">Velocidad del ventilador <span id="flFanLabel" class="seg-valor">100 %</span></div>
+        <div class="seg-btns">
+          <button type="button" id="flFanLow">Baja</button>
+          <button type="button" id="flFanMed" class="activo">Media</button>
+          <button type="button" id="flFanHigh">Alta</button>
+        </div>
+      </div>
+
+      <div class="slider-row">
+        <label for="flAngle">Ángulo de descarga</label>
+        <span id="flAngleLabel">10°</span>
+      </div>
+      <input type="range" id="flAngle" class="range" min="-10" max="35" step="1" value="10" aria-label="Ángulo de descarga del evaporador en grados" />
+      <p class="hint-small" id="flAngleHint">Hasta 8°: descarga a ras de techo (efecto Coanda). Más de 15°: riesgo de cortocircuito.</p>
+
+      <h2>👁️ Capas</h2>
+      <label class="check-row" for="flHeat"><input type="checkbox" id="flHeat" checked /><span>Mapa térmico</span></label>
+      <label class="check-row" for="flParticles"><input type="checkbox" id="flParticles" checked /><span>Partículas de aire</span></label>
+      <label class="check-row" for="flStream"><input type="checkbox" id="flStream" checked /><span>Líneas de corriente</span></label>
+      <label class="check-row" for="flArrows"><input type="checkbox" id="flArrows" checked /><span>Flechas de flujo</span></label>
+      <label class="check-row" for="flLabels"><input type="checkbox" id="flLabels" checked /><span>Etiquetas y cotas</span></label>
+      <label class="check-row" for="flPalletsLayer"><input type="checkbox" id="flPalletsLayer" checked /><span>Pallets / carga</span></label>
+
+      <div class="flujo-actions">
+        <button type="button" class="btn-sec" id="flPlay">⏸ Pausar</button>
+        <button type="button" class="btn-sec" id="flReset">↺ Reiniciar</button>
+      </div>
+    </aside>
+
+    <section class="flujo-stage" aria-label="Simulación de flujo de aire y temperatura">
+      <canvas id="flujoCanvas" aria-label="Simulación 2D del flujo de aire dentro del cuarto frío"></canvas>
+      <div class="flujo-hud" aria-live="off">
+        <div class="flujo-stat"><span>Temperatura media</span><b id="flStatTemp">—</b></div>
+        <div class="flujo-stat"><span>Uniformidad</span><b id="flStatUnif">—</b></div>
+        <div class="flujo-stat"><span>Cortocircuito</span><b id="flStatShort">—</b></div>
+        <div class="flujo-stat"><span>Zonas muertas</span><b id="flStatDead">—</b></div>
+      </div>
+      <div class="flujo-meta">
+        <span class="tag tag-l" id="flTagDims">—</span>
+        <span class="tag tag-wa" id="flTagArea">—</span>
+        <span class="tag tag-wb" id="flTagEquip">—</span>
+      </div>
+      <div id="flAlert" class="flujo-alert" role="status">Ajustando simulación…</div>
+      <p class="flujo-foot">Vista en planta a escala real · plano horizontal a la altura de trabajo · se pausa al cambiar de pestaña.</p>
+    </section>
+
+    <aside class="panel panel-flujo-right">
+      <h2>📈 Diagnóstico</h2>
+      <div class="flujo-metrics">
+        <div class="flujo-metric"><span>Temperatura media</span><b id="flMTemp">—</b></div>
+        <div class="flujo-metric"><span>Uniformidad térmica</span><b id="flMUnif">—</b></div>
+        <div class="flujo-metric"><span>Cortocircuito</span><b id="flMShort">—</b></div>
+        <div class="flujo-metric"><span>Zonas muertas</span><b id="flMDead">—</b></div>
+      </div>
+      <div id="flDiagList" class="flujo-diag"></div>
+
+      <h2>🗺️ Ajuste a tu cuarto</h2>
+      <div id="flDetalle" class="flujo-detalle"></div>
+
+      <h2>🎨 Escala térmica</h2>
+      <div class="flujo-legend">
+        <div class="thermal-bar"></div>
+        <div class="thermal-marks">
+          <span id="flLegendMin">—</span>
+          <span id="flLegendMid">—</span>
+          <span id="flLegendMax">—</span>
+        </div>
+      </div>
+
+      <p class="warn">⚠️ Simulación CFD 2D simplificada y orientativa: no sustituye un estudio CFD ni la selección del fabricante. El flujo se calcula con un campo vectorial heurístico (chorros, recirculación, obstáculos y puerta) sobre la planta real del cuarto.</p>
+    </aside>
+  </main>
+
   <script src="js/nucleo.js"></script>
   <script src="js/difusores.js"></script>
   <script src="js/minimapa.js"></script>
   <script src="js/escena3d.js"></script>
   <script src="js/calculo.js"></script>
+  <script src="js/flujo.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>
