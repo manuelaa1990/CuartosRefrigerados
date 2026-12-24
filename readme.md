@@ -26,7 +26,8 @@ Sitio publicado: https://manuelaa1990.github.io/CuartosRefrigerados/
 - Resultados en **W, kW, BTU/h, TR y kcal/h**, con avisos de velocidad, alcance y espesor.
 - **Simulación de flujo de aire dentro del recinto** (pestaña *Simulación de flujo de aire* o botón 🌬️ junto al visor 3D):
   - Se ajusta a la planta real (polígono editable, puertas y evaporadores colocados en el minimapa; los equipos fuera de la planta no se simulan).
-  - Mapa térmico animado, partículas de aire, líneas de corriente, flechas de flujo, etiquetas de cotas y carga a escala (huella real y altura apilada).
+  - Mapa térmico animado con **azul para el frío (más oscuro = más frío, más claro = menos frío) y naranja para el calor**; partículas, líneas de corriente y flechas de flujo coloreadas por la temperatura local, etiquetas de cotas y carga a escala (huella real y altura apilada).
+  - **Expulsión y succión visibles**: el chorro de cada evaporador nace azul oscuro en la boca y se aclara al mezclarse; la aspiración se dibuja con filetes naranjas que convergen hacia la boca de retorno.
   - **Tipo de carga y altura**: elige el formato estándar (pallet EUR 1,20 × 0,80 × 1,05 m, cestas apilables 600×400×180 / 400×300×150 o cajas 600×400×300) y la cantidad apilada; la altura de carga = cantidad × altura por unidad se compara con la altura libre H del cuarto (barra vertical en el plano, barra de progreso y aviso si excede H). Por debajo del 82 % de H el aire pasa por encima de la carga; a partir de ahí la carga tapa el barrido superior, corta el chorro en el primer bloque y genera zonas muertas.
   - **Escenario editable**: carga *Bloqueados / Espaciados* (pasillos estrechos o libres), puerta *Abierta / Cerrada*, cortina de aire *Activa / Inactiva*, velocidad del ventilador (baja/media/alta) y ángulo de descarga (0–35°).
   - **Métricas en vivo**: temperatura media, uniformidad, riesgo de cortocircuito y zonas muertas, con diagnóstico, alertas y propuestas de mejora.
@@ -86,6 +87,12 @@ Simulación 2D en planta a escala real (metros), pensada para comparar escenario
   - *Uniformidad*: 100 % menos la dispersión relativa de temperatura (100 % = reparto perfecto).
   - *Cortocircuito*: aire frío que retorna a la succión sin recorrer el cuarto (crece con ángulo > 8–10° y con la descarga cerca de pared).
   - *Zonas muertas*: celdas lentas, tapadas por la carga apilada (total o parcialmente según la altura) o demasiado tibias.
+- **Visualización del color y del flujo** (el panel derecho incluye la escala con marcas de impulsión, interior y exterior):
+  - *Escala térmica*: `t = (T − Tsup) / (Text − Tsup)` se reparte en azul noche (0, lo más frío) → azul → azul claro (0,62, menos frío) → naranja (0,84) → naranja intenso (1, exterior). La barra de la leyenda usa los mismos puntos de color.
+  - *Impulsión*: penacho con gradiente desde azul noche en la boca del evaporador hasta azul claro transparente al final del alcance, con un núcleo más frío, pulsos de aire que avanzan por el chorro y flechas de dirección; si la carga tapa el techo, el penacho se corta en el primer bloque igual que el chorro del modelo.
+  - *Succión*: halo cálido y filetes naranjas animados que convergen en espiral hacia la boca de retorno (más intensos al acercarse); la cara de retorno del equipo se marca con una línea naranja discontinua (en biflujo, los laterales).
+  - *Líneas de corriente, flechas del campo vectorial y partículas*: toman el color de la temperatura del aire que atraviesan (azul frío → azul claro → naranja cálido), así que se ve el aire salir frío del evaporador, templarse por el recinto y volver cálido a la succión. La puerta abierta y su penacho de infiltración se dibujan en naranja.
+  - El mapa térmico se puede apagar con la capa *Mapa térmico* para ver los chorros azules, la succión naranja y las partículas sobre fondo oscuro.
 
 **Resultados esperados de referencia** (trapecio 7,1 × 3,3 m, H 2,10 m, 2 equipos, Tint 2 °C / Text 30 °C):
 

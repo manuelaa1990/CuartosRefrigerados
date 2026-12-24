@@ -289,7 +289,7 @@
         <span class="tag tag-h" id="flTagCarga">—</span>
       </div>
       <div id="flAlert" class="flujo-alert" role="status">Ajustando simulación…</div>
-      <p class="flujo-foot">Vista en planta a escala real · bloque = huella real, relleno = altura de carga · se pausa al cambiar de pestaña.</p>
+      <p class="flujo-foot">Vista en planta a escala real · azul = frío (oscuro más frío) · naranja = calor · bloque = huella real, relleno = altura de carga.</p>
     </section>
 
     <aside class="panel panel-flujo-right">
@@ -305,7 +305,7 @@
       <h2>🗺️ Ajuste a tu cuarto</h2>
       <div id="flDetalle" class="flujo-detalle"></div>
 
-      <h2>🎨 Escala térmica</h2>
+      <h2>🎨 Escala de color</h2>
       <div class="flujo-legend">
         <div class="thermal-bar"></div>
         <div class="thermal-marks">
@@ -313,7 +313,13 @@
           <span id="flLegendMid">—</span>
           <span id="flLegendMax">—</span>
         </div>
+        <p class="thermal-nota">Azul para el frío: más oscuro = más frío, más claro = menos frío. Naranja para el calor.</p>
       </div>
+      <ul class="flujo-clave">
+        <li><i class="clave clave-impulsion"></i><span><b>Impulsión:</b> penacho azul que sale oscuro de la boca del evaporador y se aclara al mezclarse.</span></li>
+        <li><i class="clave clave-succion"></i><span><b>Succión:</b> filetes naranjas que convergen hacia la boca de retorno; el aire vuelve más cálido.</span></li>
+        <li><i class="clave clave-lineas"></i><span>Líneas, flechas y partículas toman el color de la temperatura del aire que atraviesan.</span></li>
+      </ul>
 
       <p class="warn">⚠️ Simulación CFD 2D simplificada y orientativa: no sustituye un estudio CFD ni la selección del fabricante. El flujo se calcula con un campo vectorial heurístico (chorros, recirculación, obstáculos y puerta) sobre la planta real del cuarto.</p>
     </aside>

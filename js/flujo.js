@@ -92,21 +92,63 @@ function distanciaAParedFlujo(x, y, puntos) {
   return best;
 }
 
+/** Mezcla lineal de dos colores RGB (k = 0 → a, k = 1 → b). */
+function mezclarRGBFlujo(a, b, k) {
+  const f = clamp(k, 0, 1);
+  return [
+    Math.round(a[0] + (b[0] - a[0]) * f),
+    Math.round(a[1] + (b[1] - a[1]) * f),
+    Math.round(a[2] + (b[2] - a[2]) * f),
+  ];
+}
+
+/* Escala térmica del mapa: azul (más oscuro = más frío) → azul claro
+   (menos frío) → naranja (calor). Puntos [t, r, g, b] con t normalizado 0..1
+   entre la impulsión (0) y el exterior (1). */
+const PALETA_TERMICA_FLUJO = [
+  [0.00, 10, 26, 78],
+  [0.14, 16, 56, 156],
+  [0.30, 26, 102, 216],
+  [0.48, 60, 156, 242],
+  [0.62, 152, 213, 250],
+  [0.72, 253, 224, 176],
+  [0.84, 251, 146, 44],
+  [1.00, 218, 70, 22],
+];
+
 /** Color RGB de la escala térmica para un valor normalizado 0..1. */
 function tempFlujoRGB(t) {
   const v = clamp(t, 0, 1);
-  if (v < 0.25) {
-    const k = v / 0.25;
-    return [Math.round(10 + k * 19), Math.round(27 + k * 51), Math.round(92 + k * 124)];
-  } else if (v < 0.5) {
-    const k = (v - 0.25) / 0.25;
-    return [Math.round(29 - k * 23), Math.round(78 + k * 104), Math.round(216 - k * 4)];
-  } else if (v < 0.72) {
-    const k = (v - 0.5) / 0.22;
-    return [Math.round(6 + k * 228), Math.round(182 - k * 3), Math.round(212 - k * 204)];
+  for (let k = 1; k < PALETA_TERMICA_FLUJO.length; k++) {
+    const a = PALETA_TERMICA_FLUJO[k - 1], b = PALETA_TERMICA_FLUJO[k];
+    if (v <= b[0] + 1e-9) {
+      return mezclarRGBFlujo(a.slice(1), b.slice(1), (v - a[0]) / (b[0] - a[0] || 1));
+    }
   }
-  const k = (v - 0.72) / 0.28;
-  return [Math.round(234 + k * 5), Math.round(179 - k * 111), Math.round(8 + k * 60)];
+  const last = PALETA_TERMICA_FLUJO[PALETA_TERMICA_FLUJO.length - 1];
+  return [last[1], last[2], last[3]];
+}
+
+/* Colores vivos para líneas, flechas y partículas de aire (se leen mejor
+   sobre el mapa): azul intenso (aire más frío) → azul claro (menos frío) →
+   naranja (aire cálido). Mismos tramos que la escala térmica. */
+const PALETA_FLUJO_VIVO = [
+  [0.00, 52, 108, 238],
+  [0.62, 146, 214, 255],
+  [0.72, 255, 200, 136],
+  [0.86, 249, 115, 22],
+  [1.00, 220, 70, 18],
+];
+function colorFlujoRGB(t) {
+  const v = clamp(t, 0, 1);
+  for (let k = 1; k < PALETA_FLUJO_VIVO.length; k++) {
+    const a = PALETA_FLUJO_VIVO[k - 1], b = PALETA_FLUJO_VIVO[k];
+    if (v <= b[0] + 1e-9) {
+      return mezclarRGBFlujo(a.slice(1), b.slice(1), (v - a[0]) / (b[0] - a[0] || 1));
+    }
+  }
+  const last = PALETA_FLUJO_VIVO[PALETA_FLUJO_VIVO.length - 1];
+  return [last[1], last[2], last[3]];
 }
 
 /** Puertas abiertas a la simulación: posición, ancho, tangente y normal hacia adentro. */
@@ -839,7 +881,7 @@ function crearParticulaFlujo(inicial) {
     return {
       x, y, vx: pu.nx * 0.25, vy: pu.ny * 0.25,
       life: inicial ? Math.floor(Math.random() * 60) : 0,
-      maxLife: 170 + Math.random() * 90, type: "hot", trail: [{ x, y }],
+      maxLife: 170 + Math.random() * 90, type: "hot", t: 0.9, trail: [{ x, y }],
     };
   }
   let x = null, y = null;
@@ -861,7 +903,7 @@ function crearParticulaFlujo(inicial) {
   return {
     x, y, vx: 0, vy: 0,
     life: inicial ? Math.floor(Math.random() * 140) : 0,
-    maxLife: 300 + Math.random() * 160, type: "cold",
+    maxLife: 300 + Math.random() * 160, type: "cold", t: 0.12,
     trail: [{ x, y }],
   };
 }
@@ -992,6 +1034,8 @@ function pasoParticulasFlujo() {
       }
       if (p.life > p.maxLife) { ps[k] = crearParticulaFlujo(false); continue; }
     }
+    // color según la temperatura local del aire: azul (frío) → naranja (calor)
+    p.t = clamp(muestrearTempFlujo(p.x, p.y, flujo.grid.temp, 0), 0, 1);
     const tr = p.trail;
     tr.push({ x: p.x, y: p.y });
     if (tr.length > 26) tr.shift();
@@ -1274,61 +1318,122 @@ function dibujarFlechaFlujo(ctx, x1, y1, x2, y2, color, lw, cabeza) {
   ctx.lineCap = "butt";
 }
 
+/**
+ * Chorro de impulsión (expulsión) de cada evaporador: penacho azul que nace
+ * azul oscuro en la boca (aire más frío) y se aclara al mezclarse y avanzar,
+ * con pulsos de aire frío viajando a lo largo del alcance.
+ */
 function dibujarPlumasFlujo(ctx) {
   const cap = flujo.capas;
   if (!flujo.frentes.length) return;
-  const esc = flujo.vista.escala;
+  const esc = flujo.vista.escala, t = flujo.t;
+  const fan = clamp(flujo.config.fanSpeed, 0.5, 1.6);
   ctx.save();
   rutaPoligonoFlujo(ctx);
   ctx.clip();
-  for (const f of flujo.frentes) {
-    const len = Math.max(0.45, f.alcance * 0.92);
+  for (let fi = 0; fi < flujo.frentes.length; fi++) {
+    const f = flujo.frentes[fi];
+    const jet = flujo.jets ? flujo.jets[fi] : null;
+    const len = Math.max(0.35, (jet ? jet.L : f.alcance) * 0.94);
     const px = -f.fy, py = f.fx;
     const hw = f.ancho / 2 + 0.1;
     const P = (lx, lz) => aPantallaFlujo({ x: f.ox + f.fx * lz + px * lx, y: f.oy + f.fy * lz + py * lx });
     const p0 = P(-hw, 0), p1 = P(hw, 0), p2 = P(hw * 2.1, len), p3 = P(-hw * 2.1, len);
-    const fin = P(0, len);
-    const gr = ctx.createLinearGradient((p0.x + p1.x) / 2, (p0.y + p1.y) / 2, fin.x, fin.y);
-    const a0 = cap.heat ? 0.30 : 0.22;
-    gr.addColorStop(0, `rgba(56,189,248,${a0})`);
-    gr.addColorStop(0.5, `rgba(56,189,248,${a0 * 0.45})`);
-    gr.addColorStop(1, "rgba(56,189,248,0)");
+    const o0 = P(0, 0), o1 = P(0, len);
+    const a0 = cap.heat ? 0.46 : 0.36;
+    // penacho exterior: azul noche en la boca (lo más frío) → azul claro al mezclarse
+    const gr = ctx.createLinearGradient(o0.x, o0.y, o1.x, o1.y);
+    gr.addColorStop(0, `rgba(8,26,88,${Math.min(0.74, a0 + 0.2)})`);
+    gr.addColorStop(0.3, "rgba(24,80,202,0.34)");
+    gr.addColorStop(0.68, "rgba(96,170,246,0.12)");
+    gr.addColorStop(1, "rgba(180,222,255,0)");
     ctx.beginPath();
     ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.lineTo(p3.x, p3.y);
     ctx.closePath();
     ctx.fillStyle = gr; ctx.fill();
-    // borde de la pluma
-    ctx.strokeStyle = "rgba(125,211,252,0.28)"; ctx.lineWidth = 1;
+    // núcleo más frío y estrecho
+    const c0 = P(-hw * 0.5, 0), c1 = P(hw * 0.5, 0), c2 = P(hw * 1.15, len * 0.72), c3 = P(-hw * 1.15, len * 0.72);
+    const grC = ctx.createLinearGradient(o0.x, o0.y, o1.x, o1.y);
+    grC.addColorStop(0, `rgba(5,18,70,${Math.min(0.8, a0 + 0.26)})`);
+    grC.addColorStop(0.42, "rgba(34,100,220,0.26)");
+    grC.addColorStop(1, "rgba(110,178,248,0)");
+    ctx.beginPath();
+    ctx.moveTo(c0.x, c0.y); ctx.lineTo(c1.x, c1.y); ctx.lineTo(c2.x, c2.y); ctx.lineTo(c3.x, c3.y);
+    ctx.closePath();
+    ctx.fillStyle = grC; ctx.fill();
+    // bordes del penacho (de azul oscuro a azul claro)
+    const grB = ctx.createLinearGradient(o0.x, o0.y, o1.x, o1.y);
+    grB.addColorStop(0, "rgba(70,134,238,0.5)");
+    grB.addColorStop(1, "rgba(186,226,255,0)");
+    ctx.strokeStyle = grB; ctx.lineWidth = 1.1;
     ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p3.x, p3.y); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
-    // punta de flecha al final del alcance
+    // pulsos de aire frío viajando por el chorro (azul oscuro → azul claro)
+    const nP = Math.max(2, Math.round(len * 2.2));
+    for (let k = 0; k < nP; k++) {
+      const u = ((t * 0.55 * fan + k / nP) % 1 + 1) % 1;
+      const pos = P(0, u * len);
+      const r = Math.max(2, (0.15 + 0.34 * u) * esc);
+      const c = colorFlujoRGB(u * 0.42);
+      const alfa = (1 - u) * 0.50 + 0.12;
+      const gg = ctx.createRadialGradient(pos.x, pos.y, 0, pos.x, pos.y, r);
+      gg.addColorStop(0, `rgba(${c[0]},${c[1]},${c[2]},${alfa})`);
+      gg.addColorStop(1, `rgba(${c[0]},${c[1]},${c[2]},0)`);
+      ctx.fillStyle = gg;
+      ctx.beginPath(); ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2); ctx.fill();
+    }
+    // flechas de dirección: más oscuras cerca de la boca, claras al final
     if (esc > 8) {
-      const pa = P(0, len * 0.78), pb = P(0, len);
-      dibujarFlechaFlujo(ctx, pa.x, pa.y, pb.x, pb.y, "rgba(125,211,252,0.55)", 1.4, 5.5);
+      const tramos = [[0.42, 0.78, 0.55], [0.8, 1.0, 0.72]];
+      for (const [a, b, alfa] of tramos) {
+        if (b > 0.55 && len < 0.55) continue;
+        const pa = P(0, len * a), pb = P(0, len * b);
+        const c = colorFlujoRGB(0.1 + 0.34 * b);
+        dibujarFlechaFlujo(ctx, pa.x, pa.y, pb.x, pb.y, `rgba(${c[0]},${c[1]},${c[2]},${alfa})`, 1.4, 5.5);
+      }
     }
   }
   ctx.restore();
 }
 
+/**
+ * Líneas de corriente coloreadas por la temperatura local del aire:
+ * salen azul intenso del evaporador (frío), pasan a azul claro al mezclarse
+ * y viran a naranja cuando atraviesan aire cálido antes de volver a la succión.
+ */
 function dibujarLineasFlujo(ctx) {
   if (!flujo.lineas.length) return;
-  const cap = flujo.capas;
+  const cap = flujo.capas, G = flujo.grid;
+  if (!G) return;
   const dash = (flujo.t * 46) % 14;
-  ctx.lineJoin = "round";
+  const NB = 18; // tramos de color a lo largo de la trayectoria
+  const cubetas = new Array(NB).fill(null);
+  const bucketDe = (p) => Math.min(NB - 1, Math.floor(clamp(muestrearTempFlujo(p.x, p.y, G.temp, 0), 0, 1) * NB));
   for (const pts of flujo.lineas) {
-    ctx.beginPath();
+    let prev = null, prevB = -1;
     for (let i = 0; i < pts.length; i++) {
       const s = aPantallaFlujo(pts[i]);
-      if (i === 0) ctx.moveTo(s.x, s.y); else ctx.lineTo(s.x, s.y);
+      const b = bucketDe(pts[i]);
+      if (prev) {
+        const path = cubetas[b] || (cubetas[b] = new Path2D());
+        if (b !== prevB) path.moveTo(prev.x, prev.y);
+        path.lineTo(s.x, s.y);
+      }
+      prev = s; prevB = b;
     }
-    ctx.strokeStyle = "rgba(186,230,253,0.30)";
-    ctx.lineWidth = 1.3;
-    ctx.setLineDash([7, 7]);
-    ctx.lineDashOffset = -dash;
-    ctx.stroke();
+  }
+  ctx.lineJoin = "round"; ctx.lineCap = "round";
+  ctx.setLineDash([7, 7]);
+  ctx.lineDashOffset = -dash;
+  ctx.lineWidth = 1.4;
+  for (let b = 0; b < NB; b++) {
+    if (!cubetas[b]) continue;
+    const c = colorFlujoRGB((b + 0.5) / NB);
+    ctx.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},0.52)`;
+    ctx.stroke(cubetas[b]);
   }
   ctx.setLineDash([]);
+  ctx.lineDashOffset = 0;
   if (cap.arrows) {
-    ctx.fillStyle = "rgba(224,242,254,0.82)";
     for (const pts of flujo.lineas) {
       for (const frac of [0.38, 0.76]) {
         const idx = Math.floor(pts.length * frac);
@@ -1337,6 +1442,8 @@ function dibujarLineasFlujo(ctx) {
         const p2 = aPantallaFlujo(pts[idx + 1]);
         const h = aPantallaFlujo(pts[idx]);
         const ang = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+        const c = colorFlujoRGB(clamp(muestrearTempFlujo(pts[idx].x, pts[idx].y, G.temp, 0), 0, 1));
+        ctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},0.92)`;
         ctx.beginPath();
         ctx.moveTo(h.x + Math.cos(ang) * 6.5, h.y + Math.sin(ang) * 6.5);
         ctx.lineTo(h.x + Math.cos(ang + 2.5) * 5.5, h.y + Math.sin(ang + 2.5) * 5.5);
@@ -1345,6 +1452,7 @@ function dibujarLineasFlujo(ctx) {
       }
     }
   }
+  ctx.lineCap = "butt";
 }
 
 function dibujarFlechasFlujo(ctx) {
@@ -1361,10 +1469,13 @@ function dibujarFlechasFlujo(ctx) {
       if (m < 0.12) continue;
       const s = aPantallaFlujo({ x: G.x0 + (c + 0.5) * G.cell, y: G.y0 + (r + 0.5) * G.cell });
       const ux = G.vx[i] / m, uy = G.vy[i] / m;
-      const L = 7 + Math.min(1, m / 2.5) * 9;
+      const f = Math.min(1, m / 2.4);
+      const L = 7 + f * 9;
       const ax = s.x + ux * L * 0.55, ay = s.y + uy * L * 0.55;
-      const col = m > 1.6 ? "rgba(125,211,252,0.62)" : "rgba(148,197,255,0.34)";
-      ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1.2;
+      // el color de la flecha sigue la temperatura del aire en ese punto
+      const color = colorFlujoRGB(G.temp[i]);
+      const col = `rgba(${color[0]},${color[1]},${color[2]},${(0.32 + 0.38 * f).toFixed(2)})`;
+      ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1.15 + 0.35 * f;
       ctx.beginPath();
       ctx.moveTo(s.x - ux * L * 0.45, s.y - uy * L * 0.45);
       ctx.lineTo(ax, ay);
@@ -1376,6 +1487,63 @@ function dibujarFlechasFlujo(ctx) {
       ctx.closePath(); ctx.fill();
     }
   }
+  ctx.lineCap = "butt";
+}
+
+/**
+ * Succión (aspiración) de los evaporadores: halo cálido y filetes naranjas
+ * que convergen en espiral hacia la boca de retorno, con la intensidad
+ * creciendo a medida que el aire se acerca. El retorno lleva el aire más
+ * cálido del circuito, de ahí el naranja.
+ */
+function dibujarSuccionFlujo(ctx) {
+  if (!flujo.succiones.length) return;
+  const esc = flujo.vista.escala, t = flujo.t;
+  ctx.save();
+  rutaPoligonoFlujo(ctx);
+  ctx.clip();
+  ctx.lineCap = "round";
+  flujo.succiones.forEach((s, idx) => {
+    const c = aPantallaFlujo({ x: s.x, y: s.y });
+    const R = Math.max(0.42, s.r * 1.9 + 0.28) * esc;
+    const rBoca = Math.max(2.5, s.r * esc * 0.8);
+    // halo cálido alrededor de la boca de retorno
+    const halo = ctx.createRadialGradient(c.x, c.y, rBoca * 0.3, c.x, c.y, R);
+    halo.addColorStop(0, "rgba(251,146,60,0.30)");
+    halo.addColorStop(0.55, "rgba(251,146,60,0.11)");
+    halo.addColorStop(1, "rgba(251,146,60,0)");
+    ctx.fillStyle = halo;
+    ctx.beginPath(); ctx.arc(c.x, c.y, R, 0, Math.PI * 2); ctx.fill();
+    // filetes que convergen hacia la boca (animados hacia dentro)
+    const n = 6;
+    for (let j = 0; j < n; j++) {
+      const u = ((t * 0.34 + j / n + (idx % 3) * 0.21) % 1 + 1) % 1;
+      const a = (j / n) * Math.PI * 2 + idx * 0.8 + 0.28 * Math.sin(t * 0.6 + j + idx);
+      const r1 = R * (1 - u * 0.84);
+      const r2 = Math.max(rBoca * 0.55, r1 - R * 0.2);
+      const x1 = c.x + Math.cos(a) * r1, y1 = c.y + Math.sin(a) * r1;
+      const x2 = c.x + Math.cos(a + 0.24) * r2, y2 = c.y + Math.sin(a + 0.24) * r2;
+      const alfa = 0.16 + 0.46 * Math.pow(1 - u, 0.7);
+      const gr = Math.round(176 - 50 * (1 - u)), bl = Math.round(112 - 70 * (1 - u));
+      const mx = (x1 + x2) / 2 + Math.cos(a + 1.57) * 5, my = (y1 + y2) / 2 + Math.sin(a + 1.57) * 5;
+      ctx.strokeStyle = `rgba(255,${gr},${bl},${alfa.toFixed(3)})`;
+      ctx.lineWidth = 1.9;
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.quadraticCurveTo(mx, my, x2, y2); ctx.stroke();
+      // punta de flecha hacia la boca de retorno
+      const ang = Math.atan2(c.y - y2, c.x - x2);
+      ctx.fillStyle = `rgba(253,186,116,${Math.min(0.92, alfa + 0.2).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.moveTo(x2 + Math.cos(ang) * 5, y2 + Math.sin(ang) * 5);
+      ctx.lineTo(x2 + Math.cos(ang + 2.4) * 3.6, y2 + Math.sin(ang + 2.4) * 3.6);
+      ctx.lineTo(x2 + Math.cos(ang - 2.4) * 3.6, y2 + Math.sin(ang - 2.4) * 3.6);
+      ctx.closePath(); ctx.fill();
+    }
+    // aro de la boca de retorno
+    ctx.strokeStyle = "rgba(253,186,116,0.6)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(c.x, c.y, rBoca, 0, Math.PI * 2); ctx.stroke();
+  });
+  ctx.restore();
   ctx.lineCap = "butt";
 }
 
@@ -1479,6 +1647,24 @@ function dibujarEquiposFlujo(ctx) {
           ctx.stroke();
         }
       });
+      // boca de retorno (aspiración) en la cara trasera o lateral (biflujo)
+      const inset = 2.4 / esc;
+      ctx.save();
+      ctx.strokeStyle = "rgba(253,186,116,0.88)";
+      ctx.lineWidth = Math.max(1.5, Math.min(3, esc * 0.055));
+      ctx.setLineDash([Math.max(2.5, esc * 0.075), Math.max(2, esc * 0.06)]);
+      ctx.beginPath();
+      if (eq.tipo === "biflujo") {
+        for (const sgn of [-1, 1]) {
+          const a = pt(sgn * (hx - inset), -hz * 0.72), b = pt(sgn * (hx - inset), hz * 0.72);
+          ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+        }
+      } else {
+        const a = pt(-hx * 0.78, -hz + inset), b = pt(hx * 0.78, -hz + inset);
+        ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+      }
+      ctx.stroke();
+      ctx.restore();
     }
     if (flujo.capas.labels) {
       const c = pt(0, 0);
@@ -1497,6 +1683,10 @@ function dibujarParticulasFlujo(ctx) {
   ctx.lineCap = "round"; ctx.lineJoin = "round";
   for (let i = 0; i < ps.length; i++) {
     const p = ps[i], tr = p.trail;
+    // cada partícula toma el color del aire que la rodea: azul (frío) → naranja (calor)
+    const tLoc = p.t === undefined ? (p.type === "hot" ? 0.9 : 0.12) : p.t;
+    const c = colorFlujoRGB(tLoc);
+    const rgb = `${c[0]},${c[1]},${c[2]}`;
     if (tr.length >= 2) {
       ctx.beginPath();
       const s0 = aPantallaFlujo(tr[0]);
@@ -1505,16 +1695,14 @@ function dibujarParticulasFlujo(ctx) {
         const s = aPantallaFlujo(tr[k]);
         ctx.lineTo(s.x, s.y);
       }
-      ctx.strokeStyle = p.type === "hot"
-        ? "rgba(254,202,202,0.62)"
-        : (i % 4 === 0 ? "rgba(125,211,252,0.48)" : "rgba(224,242,254,0.24)");
-      ctx.lineWidth = p.type === "hot" ? 2 : 1.5;
+      ctx.strokeStyle = `rgba(${rgb},${p.type === "hot" ? 0.55 : 0.40})`;
+      ctx.lineWidth = p.type === "hot" ? 2.1 : 1.6;
       ctx.stroke();
     }
     const h = aPantallaFlujo({ x: p.x, y: p.y });
     ctx.beginPath();
     ctx.arc(h.x, h.y, p.type === "hot" ? 2.3 : 2, 0, Math.PI * 2);
-    ctx.fillStyle = p.type === "hot" ? "#f87171" : "#38bdf8";
+    ctx.fillStyle = `rgba(${rgb},0.95)`;
     ctx.fill();
   }
   ctx.lineCap = "butt";
@@ -1540,13 +1728,13 @@ function dibujarPuertasFlujo(ctx, wallPx) {
         ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(e.x, e.y); ctx.stroke();
         ctx.lineCap = "butt";
       } else {
-        ctx.strokeStyle = "rgba(239,68,68,0.92)"; ctx.lineWidth = Math.max(3.5, wallPx * 0.55);
+        ctx.strokeStyle = "rgba(251,146,60,0.92)"; ctx.lineWidth = Math.max(3.5, wallPx * 0.55);
         ctx.setLineDash([4, 4]);
         ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
         ctx.setLineDash([]);
         const m = aPantallaFlujo({ x: pu.mx, y: pu.my });
         const m2 = aPantallaFlujo({ x: pu.mx + pu.nx * 0.75, y: pu.my + pu.ny * 0.75 });
-        dibujarFlechaFlujo(ctx, m.x, m.y, m2.x, m2.y, "rgba(248,113,113,0.9)", 2, 7);
+        dibujarFlechaFlujo(ctx, m.x, m.y, m2.x, m2.y, "rgba(251,146,60,0.95)", 2, 7);
       }
     } else {
       ctx.strokeStyle = "#0f1a2e"; ctx.lineWidth = wallPx + 1;
@@ -1600,7 +1788,7 @@ function dibujarEtiquetasFlujo(ctx) {
   geo.puertas.forEach((pu, k) => {
     const p = aPantallaFlujo({ x: pu.mx - pu.nx * 0.42, y: pu.my - pu.ny * 0.42 });
     const estado = !cfg.doorOpen ? "cerrada" : (cfg.airCurtain ? "cortina" : "abierta");
-    const col = !cfg.doorOpen ? "#38bdf8" : (cfg.airCurtain ? "#34d399" : "#f87171");
+    const col = !cfg.doorOpen ? "#38bdf8" : (cfg.airCurtain ? "#34d399" : "#fb923c");
     etiquetaFlujo(ctx, p.x, p.y, `Puerta ${k + 1} · ${estado}`, col);
   });
 
@@ -1760,6 +1948,7 @@ function dibujarFlujo() {
   dibujarPlumasFlujo(ctx);
   if (cap.stream) dibujarLineasFlujo(ctx);
   if (cap.arrows) dibujarFlechasFlujo(ctx);
+  dibujarSuccionFlujo(ctx);
   if (cap.pallets) dibujarPalletsFlujo(ctx);
   dibujarEquiposFlujo(ctx);
   if (cap.particles) dibujarParticulasFlujo(ctx);
