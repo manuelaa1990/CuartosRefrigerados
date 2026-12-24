@@ -293,6 +293,72 @@ input:disabled, select:disabled { opacity: .45; cursor: not-allowed; }
   box-shadow: 0 0 0 1px rgba(56,189,248,.25);
 }
 
+/* tipo de carga estándar y altura apilada */
+.carga-box {
+  padding: .55rem .6rem .55rem;
+  margin-bottom: .65rem;
+  background: rgba(15, 23, 42, .65);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.carga-box .seg-label { margin-bottom: .3rem; }
+.select-flujo {
+  width: 100%; padding: .42rem .5rem; border-radius: 6px;
+  border: 1px solid var(--border); background: #0b1120; color: var(--text);
+  font-size: .74rem; cursor: pointer;
+}
+.select-flujo option { background: #0b1120; color: var(--text); }
+.select-flujo:focus {
+  outline: none; border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(56,189,248,.25);
+}
+.carga-fila {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: .5rem; margin-top: .5rem; font-size: .74rem; color: #cbd5e1;
+}
+.carga-stepper { display: flex; align-items: center; gap: .25rem; }
+.carga-stepper button {
+  width: 28px; height: 28px; margin: 0; padding: 0;
+  background: #172033; color: var(--text); border: 1px solid var(--border);
+  border-radius: 6px; font-size: .92rem; font-weight: 700; line-height: 1;
+}
+.carga-stepper button:hover {
+  transform: none; box-shadow: none;
+  border-color: var(--accent); color: var(--accent);
+}
+.carga-stepper input {
+  width: 54px; padding: .3rem .3rem; text-align: center;
+  border: 1px solid var(--border); border-radius: 6px; background: #0b1120;
+  color: var(--text); font-size: .78rem; font-weight: 700;
+  -moz-appearance: textfield; appearance: textfield;
+}
+.carga-stepper input::-webkit-outer-spin-button,
+.carga-stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.carga-stepper input:focus {
+  outline: none; border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(56,189,248,.25);
+}
+.carga-altura {
+  margin-top: .5rem; font-size: .7rem; line-height: 1.4;
+  color: #cbd5e1; font-variant-numeric: tabular-nums;
+}
+.carga-altura b { color: #f8fafc; }
+.carga-altura.es-lleno { color: #fcd34d; }
+.carga-altura.es-lleno b { color: #fbbf24; }
+.carga-meter {
+  height: 6px; margin-top: .4rem; border-radius: 4px; overflow: hidden;
+  background: #0b1120; border: 1px solid var(--border);
+}
+.carga-meter span {
+  display: block; height: 100%; width: 100%;
+  background: linear-gradient(90deg, #38bdf8, #f59e0b);
+  transition: width .25s ease;
+}
+.carga-meter span.lleno { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+.carga-nota {
+  margin: .38rem 0 0; font-size: .66rem; color: var(--muted); line-height: 1.4;
+}
+
 .slider-row {
   display: flex; justify-content: space-between; align-items: center;
   font-size: .75rem; color: #cbd5e1; margin: .45rem 0 .2rem;

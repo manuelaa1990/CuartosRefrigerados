@@ -26,8 +26,9 @@ Sitio publicado: https://manuelaa1990.github.io/CuartosRefrigerados/
 - Resultados en **W, kW, BTU/h, TR y kcal/h**, con avisos de velocidad, alcance y espesor.
 - **Simulación de flujo de aire dentro del recinto** (pestaña *Simulación de flujo de aire* o botón 🌬️ junto al visor 3D):
   - Se ajusta a la planta real (polígono editable, puertas y evaporadores colocados en el minimapa; los equipos fuera de la planta no se simulan).
-  - Mapa térmico animado, partículas de aire, líneas de corriente, flechas de flujo, etiquetas de cotas y pallets/carga a escala.
-  - **Escenario editable**: carga *Bloqueados / Espaciados*, puerta *Abierta / Cerrada*, cortina de aire *Activa / Inactiva*, velocidad del ventilador (baja/media/alta) y ángulo de descarga (0–35°).
+  - Mapa térmico animado, partículas de aire, líneas de corriente, flechas de flujo, etiquetas de cotas y carga a escala (huella real y altura apilada).
+  - **Tipo de carga y altura**: elige el formato estándar (pallet EUR 1,20 × 0,80 × 1,05 m, cestas apilables 600×400×180 / 400×300×150 o cajas 600×400×300) y la cantidad apilada; la altura de carga = cantidad × altura por unidad se compara con la altura libre H del cuarto (barra vertical en el plano, barra de progreso y aviso si excede H). Por debajo del 82 % de H el aire pasa por encima de la carga; a partir de ahí la carga tapa el barrido superior, corta el chorro en el primer bloque y genera zonas muertas.
+  - **Escenario editable**: carga *Bloqueados / Espaciados* (pasillos estrechos o libres), puerta *Abierta / Cerrada*, cortina de aire *Activa / Inactiva*, velocidad del ventilador (baja/media/alta) y ángulo de descarga (0–35°).
   - **Métricas en vivo**: temperatura media, uniformidad, riesgo de cortocircuito y zonas muertas, con diagnóstico, alertas y propuestas de mejora.
 
 ## 🚀 Uso
@@ -75,19 +76,26 @@ Simulación 2D en planta a escala real (metros), pensada para comparar escenario
 - **Malla**: se genera una grilla adaptativa sobre el polígono de la planta (~68 celdas en el eje mayor, celda de ~0,10 m en un cuarto de 7 × 3 m). Cada celda guarda temperatura, velocidad, calor de la fuente y peso de chorro frío.
 - **Campo de velocidad**: giro horario generado por los ventiladores (perfil más lento en el ojo y en las esquinas, refuerzo Coanda cerca de paredes y techo), chorro de descarga frontal por equipo (alcance según ángulo, velocidad y obstrucción por pallets), difusión radial para toberas y equipos de piso, y zonas de succión en la parte trasera de cada evaporador.
 - **Modelo térmico**: advección/difusión de temperatura en la grilla, inyección de frío a lo largo del chorro, recirculación por el serpentín (eficacia según velocidad de ventilador, ángulo de descarga, Coanda y pallets), fuentes de calor repartidas por área (paredes, pallets y puerta abierta) y puerta con infiltración concentrada en el umbral o frenada por la cortina de aire.
-- **Carga**: bloques de pallets a escala colocados automáticamente según el modo (bloqueados hasta el techo con pasillos estrechos, o espaciados con pasillo central); en modo bloqueado el chorro se corta en el primer pallet.
+- **Carga y altura**: el usuario elige el tipo de unidad estándar y la cantidad apilada; cada unidad tiene su huella real y su altura (pallet EUR 1,20 × 0,80 m y 1,05 m por pallet; cesta 600×400×180 → 0,18 m; cesta 400×300×150 → 0,15 m; caja 600×400×300 → 0,30 m). La altura de carga es `cantidad × altura_unidad` (limitada a H, con aviso si la supera). Umbral de obstrucción `obstr = clamp((pct − 0,25) / (0,82 − 0,25), 0, 1)` con `pct = altura_carga / H`:
+  - **Carga que tapa el techo** (≥ 82 % de H): corta el chorro frío en el primer bloque, anula el refuerzo Coanda, reduce la eficacia de recirculación al 88 %, aporta más calor de producto y vuelve muertas las celdas de carga.
+  - **Carga parcial** (< 82 % de H): el chorro y el Coanda siguen barriendo por encima; la carga aporta menos calor y las celdas de carga solo cuentan como zonas muertas de forma fraccional (según `obstr`, sobre todo si la disposición es bloqueada).
+  - **Bloques en planta**: se genera una retícula con la huella real (probando ambas orientaciones y alineaciones) que evita paredes, equipos, franjas de descarga y puertas; en modo *bloqueados* los pasillos son estrechos (~0,04–0,10 m) y en *espaciados* holgados (≥ 0,45 m), independientemente de la altura de la pila. El número de bloques lo decide el espacio libre real del cuarto (p. ej. 5 pallets bloqueados o 2 espaciados en el trapecio de 7,1 × 3,3 m).
+  - Al cambiar de tipo se propone automáticamente la cantidad estándar que llena la altura libre.
 - **Métricas**:
   - *Temperatura media*: `Tsup + media_normalizada × (Text − Tsup)`, con `Tsup = Tint − máx(2, ΔTaire)` y `Text` exterior.
   - *Uniformidad*: 100 % menos la dispersión relativa de temperatura (100 % = reparto perfecto).
   - *Cortocircuito*: aire frío que retorna a la succión sin recorrer el cuarto (crece con ángulo > 8–10° y con la descarga cerca de pared).
-  - *Zonas muertas*: celdas lentas, tapadas por la carga apilada o demasiado tibias.
+  - *Zonas muertas*: celdas lentas, tapadas por la carga apilada (total o parcialmente según la altura) o demasiado tibias.
 
-**Resultados esperados de referencia** (trapecio 7,1 × 3,3 m, 2 equipos, Tint 2 °C / Text 30 °C):
+**Resultados esperados de referencia** (trapecio 7,1 × 3,3 m, H 2,10 m, 2 equipos, Tint 2 °C / Text 30 °C):
 
 | Escenario | T media | Uniformidad | Cortocircuito | Zonas muertas |
 |---|---|---|---|---|
-| Por defecto: bloqueados, puerta abierta sin cortina, 100 %, 10° | Tint + 3…6 °C | 55–75 % | medio–alto | moderadas–severas |
-| Optimizado: espaciados, cortina activa, 145 %, −5° | Tint + 0,5…2 °C | ≥ 82 % | bajo | mínimas |
+| Por defecto: pallet ×2 (2,10 m = 100 % H, tapa), bloqueados, puerta abierta sin cortina, 100 %, 10° | ≈ 8,4 °C (Tint + 6,4 °C) | 62 % | medio (25 %) | severas (63 %) |
+| Optimizado: pallet ×1 (1,05 m = 50 % H, paso libre), espaciados, cortina activa, 145 %, −5° | ≈ 1,8 °C | 88 % | bajo (0 %) | mínimas (21 %) |
+| Optimizado con cesta 600×400 ×6 (1,08 m = 51 % H) | ≈ 1,4 °C | 87 % | bajo (0 %) | mínimas (18 %) |
+| Mismo óptimo pero pallet ×2 (2,10 m, tapa el techo) | ≈ 2,7 °C | 86 % | bajo (7 %) | moderadas (36 %) |
+| Carga baja en bloqueados: pallet ×1 (1,05 m), puerta abierta sin cortina, 100 %, 10° | ≈ 6,9 °C | 61 % | bajo-medio (19 %) | severas (58 %) |
 
 > Es un **modelo orientativo de ingeniería simplificada** (sin CFD 3D, sin humedad ni cargas latentes): sirve para comparar configuraciones y justificar buenas prácticas, no sustituye una simulación CFD ni el diseño del fabricante.
 

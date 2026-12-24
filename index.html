@@ -203,8 +203,28 @@
       <button type="button" class="btn-sec btn-destacado" id="btnAjustarFlujo">🔄 Ajustar a la planta actual</button>
 
       <h2>🎛️ Escenario</h2>
+      <div class="carga-box">
+        <div class="seg-label">Tipo de carga <span class="seg-valor" id="flCargaUnidad">1.05 m / unidad</span></div>
+        <select id="flCargaTipo" class="select-flujo" aria-label="Tipo de carga estándar (pallet o cesta)">
+          <option value="pallet">Pallet EUR cargado · 1.20 × 0.80 m</option>
+          <option value="cesta6040">Cesta apilable 600×400×180</option>
+          <option value="cesta4030">Cesta apilable 400×300×150</option>
+          <option value="caja6040">Caja apilable 600×400×300</option>
+        </select>
+        <div class="carga-fila">
+          <label for="flCargaCantidad">Cantidad apilada</label>
+          <div class="carga-stepper">
+            <button type="button" id="flCargaMenos" aria-label="Quitar una unidad">−</button>
+            <input type="number" id="flCargaCantidad" min="1" max="20" step="1" value="2" inputmode="numeric" aria-label="Cantidad de unidades apiladas" />
+            <button type="button" id="flCargaMas" aria-label="Añadir una unidad">+</button>
+          </div>
+        </div>
+        <div class="carga-altura" id="flCargaInfo">2 × 1.05 m = <b>2.10 m</b> · 100 % de H · tapa el techo y bloquea el barrido</div>
+        <div class="carga-meter" aria-hidden="true"><span id="flCargaBarra" class="lleno" style="width:100%"></span></div>
+        <p class="carga-nota" id="flCargaNota">Huella 1.20 × 0.80 m · pallet 0.14 m + carga 0.90 m = 1.05 m por pallet.</p>
+      </div>
       <div class="seg-control">
-        <div class="seg-label">Carga / pallets</div>
+        <div class="seg-label">Disposición de la carga</div>
         <div class="seg-btns">
           <button type="button" id="flPalletsEsp">Espaciados</button>
           <button type="button" id="flPalletsBloq" class="activo">Bloqueados</button>
@@ -266,9 +286,10 @@
         <span class="tag tag-l" id="flTagDims">—</span>
         <span class="tag tag-wa" id="flTagArea">—</span>
         <span class="tag tag-wb" id="flTagEquip">—</span>
+        <span class="tag tag-h" id="flTagCarga">—</span>
       </div>
       <div id="flAlert" class="flujo-alert" role="status">Ajustando simulación…</div>
-      <p class="flujo-foot">Vista en planta a escala real · plano horizontal a la altura de trabajo · se pausa al cambiar de pestaña.</p>
+      <p class="flujo-foot">Vista en planta a escala real · bloque = huella real, relleno = altura de carga · se pausa al cambiar de pestaña.</p>
     </section>
 
     <aside class="panel panel-flujo-right">
