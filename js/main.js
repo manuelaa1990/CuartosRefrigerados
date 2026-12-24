@@ -1,19 +1,59 @@
 /* ============================================================
-   main.js — lecturas de inputs, lista de lados, puertas y eventos
+   main.js — recinto, forma en cm, catálogo, puertas y eventos
    ============================================================ */
 
-function leerEstadoDesdeInputs() {
-  estado.alto = num("alto", 2.10, 0.5, 15);
-  estado.puertas[0].pos = num("puerta1Pos", 0, -100, 100);
-  estado.puertas[1].pos = num("puerta2Pos", 0, -100, 100);
-  // Las posiciones de los equipos se fijan arrastrándolos en el minimapa.
+/* ---------- dimensiones en centímetros del cuarto aislado ---------- */
+function leerDimsCm() {
+  return {
+    largo: num("largoCm", 710, 50, 6000) / 100,
+    ancho: num("anchoCm", 330, 50, 6000) / 100,
+    anchoMenor: num("anchoMenorCm", 260, 30, 6000) / 100,
+    brazoH: num("brazoHCm", 180, 20, 6000) / 100,
+    brazoV: num("brazoVCm", 220, 20, 6000) / 100,
+    alto: num("altoCm", 210, 50, 1500) / 100,
+  };
 }
 
+function pintarDimsCm(d, forzar) {
+  const set = (id, m, step) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (!forzar && document.activeElement === el) return;
+    const cm = Math.round(m * 100);
+    el.value = String(step ? Math.round(cm / step) * step : cm);
+  };
+  set("largoCm", d.largo, 1);
+  set("anchoCm", d.ancho, 1);
+  set("anchoMenorCm", d.anchoMenor, 1);
+  set("brazoHCm", d.brazoH, 1);
+  set("brazoVCm", d.brazoV, 1);
+  set("altoCm", d.alto, 1);
+}
+
+function leerSeparaciones() {
+  estado.equipos.sepPared = clamp(Math.round(num("sepPared", 0.3, 0.1, 0.5) * 10) / 10, 0.1, 0.5);
+  estado.equipos.sepLados = clamp(Math.round(num("sepLados", 0.6, 0.2, 2.0) * 5) / 5, 0.2, 2.0);
+}
+
+function leerEstadoDesdeInputs() {
+  leerSeparaciones();
+  if (estado.recinto.tipo === "aislado") {
+    for (let k = 0; k < 2; k++) {
+      if (estado.puertas[k]) estado.puertas[k].pos = num(`puerta${k + 1}Pos`, 0, -100, 100);
+    }
+  }
+}
+
+/* ---------- puertas ---------- */
 function leerPuertasDesdeSelects() {
   const n = estado.planta.puntos.length;
+  if (estado.recinto.tipo !== "aislado") {
+    estado.puertas = [{ lado: Math.min(1, n - 1), pos: 0 }];
+    return;
+  }
   for (let k = 0; k < 2; k++) {
     const sel = document.getElementById(`puerta${k + 1}Lado`);
-    if (!sel) continue;
+    if (!sel || !estado.puertas[k]) continue;
     const v = parseInt(sel.value, 10);
     estado.puertas[k].lado = clamp(Number.isFinite(v) ? v : 0, 0, n - 1);
   }
@@ -21,6 +61,14 @@ function leerPuertasDesdeSelects() {
 
 function poblarSelectPuertas() {
   const n = estado.planta.puntos.length;
+  const esAislado = estado.recinto.tipo === "aislado";
+  if (!esAislado) estado.puertas = [{ lado: Math.min(1, n - 1), pos: 0 }];
+  if (esAislado && estado.puertas.length < 2) {
+    estado.puertas = [
+      { lado: Math.min(3, n - 1), pos: 0 },
+      { lado: Math.min(1, n - 1), pos: 0 },
+    ];
+  }
   for (let k = 0; k < 2; k++) {
     const sel = document.getElementById(`puerta${k + 1}Lado`);
     if (!sel) continue;
@@ -33,63 +81,211 @@ function poblarSelectPuertas() {
         sel.appendChild(o);
       }
     }
-    estado.puertas[k].lado = clamp(estado.puertas[k].lado, 0, n - 1);
-    sel.value = String(estado.puertas[k].lado);
-  }
-}
-
-/* ---------- lista de distancias reales por pared ---------- */
-function construirInputsLados() {
-  const cont = document.getElementById("ladosList");
-  if (!cont) return;
-  cont.innerHTML = "";
-  const n = estado.planta.puntos.length;
-  for (let i = 0; i < n; i++) {
-    const row = document.createElement("div");
-    row.className = "row lado-row";
-
-    const lab = document.createElement("label");
-    lab.textContent = `Lado ${i + 1}`;
-    lab.setAttribute("for", `lado${i}`);
-
-    const inp = document.createElement("input");
-    inp.type = "number";
-    inp.id = `lado${i}`;
-    inp.step = "0.05";
-    inp.min = "0.2";
-    inp.max = "80";
-    inp.inputMode = "decimal";
-    inp.value = fmt(estado.planta.lados[i], 2);
-    inp.addEventListener("input", () => {
-      const v = parseFloat(inp.value.replace(",", "."));
-      if (!Number.isFinite(v) || v <= 0.05) return;
-      estado.planta.lados[i] = v;
-      resolverPlanta(estado.planta.lados);
-      reconstruirTodo();
-    });
-
-    row.appendChild(lab);
-    row.appendChild(inp);
-    cont.appendChild(row);
-  }
-}
-
-function sincronizarInputsLados() {
-  const cont = document.getElementById("ladosList");
-  if (!cont) return;
-  if (estado.planta.lados.length !== estado.planta.puntos.length) {
-    estado.planta.lados = ladosDesdePuntos(estado.planta.puntos);
-  }
-  if (cont.children.length !== estado.planta.puntos.length) {
-    construirInputsLados();
-    return;
-  }
-  estado.planta.puntos.forEach((_, i) => {
-    const inp = document.getElementById(`lado${i}`);
-    if (inp && document.activeElement !== inp) {
-      inp.value = fmt(estado.planta.lados[i], 2);
+    const pu = esAislado ? estado.puertas[k] : estado.puertas[0];
+    if (pu) {
+      pu.lado = clamp(pu.lado, 0, n - 1);
+      sel.value = String(pu.lado);
     }
+    sel.disabled = !esAislado;
+  }
+  if (esAislado) {
+    for (let k = 0; k < 2; k++) {
+      const inp = document.getElementById(`puerta${k + 1}Pos`);
+      if (inp) {
+        inp.disabled = false;
+        if (document.activeElement !== inp) inp.value = fmt(estado.puertas[k].pos, 1).replace(/\.0$/, "");
+      }
+    }
+  } else {
+    for (let k = 0; k < 2; k++) {
+      const inp = document.getElementById(`puerta${k + 1}Pos`);
+      if (inp) { inp.disabled = true; inp.value = "0"; }
+    }
+  }
+}
+
+/* ---------- forma, recinto y aislamiento ---------- */
+function actualizarFilasForma() {
+  const forma = estado.recinto.forma || "rect";
+  const esAislado = estado.recinto.tipo === "aislado";
+  const mostrar = (id, on) => { const el = document.getElementById(id); if (el) el.hidden = !on; };
+  mostrar("filaAnchoMenor", !esAislado || forma === "trapecio");
+  mostrar("filaBrazoH", !esAislado || forma === "L");
+  mostrar("filaBrazoV", !esAislado || forma === "L");
+  const btns = { rect: "btnFormaRect", trapecio: "btnFormaTrapecio", L: "btnFormaL" };
+  Object.keys(btns).forEach((k) => {
+    const b = document.getElementById(btns[k]);
+    if (!b) return;
+    b.classList.toggle("activo", k === forma);
+    b.disabled = !esAislado;
   });
+  ["largoCm", "anchoCm", "anchoMenorCm", "brazoHCm", "brazoVCm", "altoCm"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.disabled = !esAislado;
+  });
+}
+
+/** Actualiza la interfaz según el recinto activo (aislado / contáiner / reefer). */
+function sincronizarRecintoUI() {
+  const r = estado.recinto;
+  const esAislado = r.tipo === "aislado";
+  const rec = recintoEstandarActual();
+  const setBtn = (id, on) => {
+    const b = document.getElementById(id);
+    if (!b) return;
+    b.classList.toggle("activo", on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+  };
+  setBtn("recintoAislado", esAislado);
+  setBtn("recintoContenedor", r.tipo === "contenedor");
+  setBtn("recintoReefer", r.tipo === "reefer");
+
+  const rowVar = document.getElementById("rowRecintoVar");
+  if (rowVar) rowVar.hidden = esAislado;
+  const selVar = document.getElementById("recintoVariante");
+  if (selVar) {
+    selVar.disabled = esAislado;
+    if (r.variante) selVar.value = r.variante;
+  }
+
+  // dimensiones en cm
+  let dims;
+  if (esAislado) {
+    dims = sanearDimsForma(r.forma || "rect", estado.aislado);
+  } else {
+    dims = { ...sanearDimsForma("rect", estado.aislado), largo: rec.variante.largo, ancho: rec.variante.ancho, alto: rec.variante.alto };
+  }
+  pintarDimsCm(dims, true);
+  actualizarFilasForma();
+
+  const notaRec = document.getElementById("recintoNota");
+  if (notaRec) {
+    if (esAislado) {
+      notaRec.textContent = "Cuarto frío aislado: elige la forma, escribe las medidas interiores en centímetros y ajusta puertas y aislamiento.";
+    } else {
+      notaRec.textContent = `${rec.nota} Medidas interiores ${rec.variante.etiqueta}: ${Math.round(rec.variante.largo * 100)} × ${Math.round(rec.variante.ancho * 100)} × ${Math.round(rec.variante.alto * 100)} cm (L × A × H).`;
+    }
+  }
+  const hintDims = document.getElementById("dimsHint");
+  if (hintDims) {
+    hintDims.textContent = esAislado
+      ? "Medidas interiores en centímetros. Elige una forma estándar o cambia largo, ancho y alto."
+      : "Dimensiones interiores de catálogo del contáiner/reefer: no editables (se asumen al seleccionar el recinto).";
+  }
+
+  // aislamiento
+  const selMat = document.getElementById("aislamiento");
+  const inpEsp = document.getElementById("espesor");
+  const notaAis = document.getElementById("aislamientoNota");
+  if (esAislado) {
+    if (selMat) {
+      selMat.disabled = false;
+      if (estado.aislado.material) selMat.value = String(estado.aislado.material);
+    }
+    if (inpEsp) {
+      inpEsp.disabled = false;
+      if (document.activeElement !== inpEsp) inpEsp.value = String(Math.round(estado.aislado.espesor || 150));
+    }
+    if (notaAis) notaAis.hidden = true;
+  } else {
+    if (selMat) { selMat.value = String(rec.material); selMat.disabled = true; }
+    if (inpEsp) { inpEsp.value = String(rec.espesor); inpEsp.disabled = true; }
+    if (notaAis) {
+      notaAis.hidden = false;
+      notaAis.textContent = `Aislamiento asumido de catálogo: poliuretano inyectado de ${rec.espesor} mm (λ ${fmt(rec.material, 3)} W/m·K).`;
+    }
+  }
+
+  // puertas
+  const wrap = document.getElementById("puertasWrap");
+  const notaPu = document.getElementById("puertasNota");
+  if (wrap) wrap.hidden = !esAislado;
+  if (notaPu) notaPu.hidden = esAislado;
+}
+
+/** Aplica forma y dimensiones actuales (aislado desde cm; contáiner/reefer de catálogo). */
+function aplicarFormaActual() {
+  avisoPlanta = "";
+  if (estado.recinto.tipo === "aislado") {
+    const raw = leerDimsCm();
+    const forma = estado.recinto.forma || "rect";
+    const sane = sanearDimsForma(forma, raw);
+    const cambio = ["largo", "ancho", "anchoMenor", "brazoH", "brazoV", "alto"]
+      .some((k) => Math.abs(raw[k] - sane[k]) > 1e-6);
+    estado.aislado = { ...estado.aislado, ...sane, forma };
+    estado.alto = sane.alto;
+    estado.planta.puntos = puntosDeForma(forma, sane);
+    estado.planta.lados = ladosDesdePuntos(estado.planta.puntos);
+    if (cambio) avisoPlanta = "Algunas medidas se ajustaron para que la forma estándar cierre.";
+    pintarDimsCm(sane, false);
+  } else {
+    const info = aplicarFormaEstado();
+    void info;
+    pintarDimsCm({ largo: 0, ancho: 0, anchoMenor: 0, brazoH: 0, brazoV: 0, alto: estado.alto }, true);
+    sincronizarRecintoUI();
+  }
+}
+
+function elegirRecinto(tipo) {
+  const r = estado.recinto;
+  if (tipo === r.tipo) return;
+  if (r.tipo === "aislado") {
+    // guardar el cuarto aislado tal como está en pantalla
+    const raw = leerDimsCm();
+    estado.aislado = {
+      ...estado.aislado,
+      ...sanearDimsForma(r.forma || "rect", raw),
+      forma: r.forma || "rect",
+      material: document.getElementById("aislamiento")?.value || estado.aislado.material,
+      espesor: num("espesor", 150, 20, 500),
+      puertas: estado.puertas.map((p) => ({ ...p })),
+    };
+  }
+  r.tipo = tipo;
+  if (tipo === "aislado") {
+    const a = estado.aislado;
+    r.forma = a.forma || "rect";
+    estado.puertas = (a.puertas && a.puertas.length ? a.puertas : [{ lado: 3, pos: 0 }, { lado: 1, pos: 0 }])
+      .map((p) => ({ ...p }));
+  } else {
+    const rec = RECINTOS_ESTANDAR[tipo];
+    if (!rec.variantes[r.variante]) r.variante = "20";
+    r.forma = "rect";
+    estado.puertas = [{ lado: 1, pos: 0 }];
+  }
+  aplicarFormaEstado();
+  sincronizarRecintoUI();
+  sincronizarPuertasYInputs();
+  reconstruirTodo();
+  if (typeof encuadrar === "function") encuadrar(geometriaTermica(), estado.alto, true);
+}
+
+function elegirVariante(variante) {
+  if (estado.recinto.tipo === "aislado") return;
+  const rec = RECINTOS_ESTANDAR[estado.recinto.tipo];
+  if (!rec || !rec.variantes[variante]) return;
+  estado.recinto.variante = variante;
+  aplicarFormaEstado();
+  sincronizarRecintoUI();
+  reconstruirTodo();
+  if (typeof encuadrar === "function") encuadrar(geometriaTermica(), estado.alto, true);
+}
+
+function elegirForma(forma) {
+  if (estado.recinto.tipo !== "aislado") return;
+  const raw = leerDimsCm();
+  estado.aislado = { ...estado.aislado, ...sanearDimsForma(estado.recinto.forma || "rect", raw) };
+  estado.aislado.forma = forma;
+  estado.recinto.forma = forma;
+  aplicarFormaActual();
+  actualizarFilasForma();
+  reconstruirTodo();
+}
+
+/** Tras un ajuste de geometría: sincroniza puertas, inputs y avisos. */
+function sincronizarPuertasYInputs() {
+  poblarSelectPuertas();
+  pintarAvisoPlanta();
 }
 
 function pintarAvisoPlanta() {
@@ -99,45 +295,41 @@ function pintarAvisoPlanta() {
   el.hidden = !avisoPlanta;
 }
 
-/* Con evaporador de piso hay un solo equipo centrado: no aplica el nº de equipos. */
+/* ---------- evaporadores ---------- */
 function actualizarControlesDifusor() {
   const tipo = document.getElementById("tipoDifusor")?.value || "bajoperfil";
   const n = document.getElementById("numDifusores");
   if (n) n.disabled = tipo === "piso";
+  const gama = document.getElementById("gamaFrio");
+  if (gama) gama.title = "Gama de temperatura estándar: HBP (0 a +10 °C), MBP (−10 a 0 °C), LBP (−25 a −15 °C).";
 }
 
-/* Muestra las medidas resultantes o deja editar las medidas reales del equipo. */
-function mostrarMedidasEquipo(eq) {
-  const auto = document.getElementById("eqAuto");
-  const esAuto = !auto || auto.checked;
-  const campos = ["eqL", "eqA", "eqP", "eqFans"].map((id) => document.getElementById(id));
-  campos.forEach((el) => { if (el) el.disabled = esAuto; });
-  if (!esAuto || !eq) return;
-  const set = (el, v) => { if (el && document.activeElement !== el) el.value = v; };
-  set(campos[0], fmt(eq.L, 2));
-  set(campos[1], fmt(eq.A, 2));
-  set(campos[2], fmt(eq.P, 2));
-  set(campos[3], String(eq.nFans));
-}
-
-/* Posición actual de cada equipo (se fija arrastrando en el minimapa). */
 function pintarPosicionesEquipos() {
   const el = document.getElementById("equiposPos");
-  if (!el) return;
-  const tipo = document.getElementById("tipoDifusor")?.value || "bajoperfil";
-  if (tipo === "piso") {
-    el.textContent = "El evaporador de piso es único y va centrado en la planta.";
-    return;
-  }
-  const n = clamp(Math.round(num("numDifusores", 2, 1, 4)), 1, 4);
+  const cat = document.getElementById("equipoCatalogo");
+  if (!el && !cat) return;
   const g = geometriaTermica();
-  const partes = [];
-  for (let i = 0; i < n; i++) {
-    const d = estado.difusores[i];
-    const dentro = puntoDentroPoligono(d.x, d.y, g.puntos);
-    partes.push(`E${i + 1} (${fmt(d.x, 2)}, ${fmt(d.y, 2)})${dentro ? "" : " ⚠️ fuera"}`);
+  const H = estado.alto;
+  const equipos = equiposPlanta(g, H);
+  const eq = equipos[0] ? equipos[0].eq : null;
+  if (cat && eq) {
+    const dentro = equipos.filter((u) => !u.fuera).length;
+    cat.innerHTML = `<b>${eq.etiqueta}</b> · ${fmt(eq.L, 2)} × ${fmt(eq.A, 2)} × ${fmt(eq.P, 2)} m (L×A×F) · ` +
+      `${eq.nFans} ventilador(es) axial(es) Ø ${Math.round(eq.D * 100)} cm · ` +
+      `${fmt(eq.caudalNominal, 0)} m³/h · ${fmt(eq.capacidad, 1)} kW · ${fmt(eq.qFanReal, 0)} m³/h/vent.` +
+      (dentro < equipos.length ? ' <span class="aviso-inline">⚠️ no cabe completo en el recinto</span>' : "");
+  } else if (cat) {
+    cat.textContent = "—";
   }
-  el.textContent = `Posición: ${partes.join(" · ")}`;
+  if (!el) return;
+  const sep = separacionesEquipos();
+  const cm = (v) => `${Math.round(v * 100)} cm`;
+  if (!equipos.length) { el.textContent = ""; return; }
+  const partes = equipos.map((u, i) =>
+    `E${i + 1} (${fmt(u.x, 2)}, ${fmt(u.z, 2)})${u.fuera ? " ⚠️ fuera" : ""}`);
+  el.innerHTML = `Ubicación: ${partes.join(" · ")}.<br>` +
+    `Pared ${cm(sep.sepPared)} (pasos de 10 cm) · laterales/entre equipos ${cm(sep.sepLados)} (pasos de 20 cm)` +
+    (!equipos[0].colocacion.cabe ? ' · <span class="aviso-inline">⚠️ la fila no cabe: reduce equipos o separación</span>' : "");
 }
 
 /* ---------- reconstrucción completa ---------- */
@@ -148,15 +340,13 @@ function reconstruirTodo() {
   construirCuarto(g, H);
   calcular(g, H);
   actualizarTags(g, H);
-  dibujarMinimapa(g, false);
   poblarSelectPuertas();
-  sincronizarInputsLados();
   pintarAvisoPlanta();
   pintarPosicionesEquipos();
   if (typeof notificarCambioPlantaFlujo === "function") notificarCambioPlantaFlujo();
 }
 
-/* ---------- pestañas: cálculo térmico / simulación de flujo ---------- */
+/* ---------- pestañas: simulador (principal) y cálculo térmico (submenú) ---------- */
 function mostrarSeccion(nombre) {
   const esFlujo = nombre === "flujo";
   const sc = document.getElementById("seccionCalculo");
@@ -173,57 +363,44 @@ function mostrarSeccion(nombre) {
     tf.classList.toggle("activo", esFlujo);
     tf.setAttribute("aria-selected", String(esFlujo));
   }
-  if (typeof activarFlujo === "function") activarFlujo(esFlujo);
-}
-
-/* ---------- edición de la planta ---------- */
-function aplicarPreset(puntos) {
-  estado.planta.puntos = puntos.map((p) => ({ ...p }));
-  estado.planta.lados = ladosDesdePuntos(estado.planta.puntos);
-  estado.puertas[0].lado = Math.min(3, estado.planta.puntos.length - 1);
-  estado.puertas[1].lado = Math.min(1, estado.planta.puntos.length - 1);
-  avisoPlanta = "";
-  reconstruirTodo();
-  encuadrar(geometriaTermica(), estado.alto, true);
-}
-
-function agregarVertice() {
-  const pts = estado.planta.puntos;
-  const n = pts.length;
-  if (n >= 24) return;
-  let idx = 0, max = -1;
-  for (let i = 0; i < n; i++) {
-    const a = pts[i], b = pts[(i + 1) % n];
-    const L = Math.hypot(b.x - a.x, b.y - a.y);
-    if (L > max) { max = L; idx = i; }
+  if (!esFlujo && typeof onResize === "function") {
+    requestAnimationFrame(() => onResize());
   }
-  const a = pts[idx], b = pts[(idx + 1) % n];
-  pts.splice(idx + 1, 0, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
-  estado.planta.lados = ladosDesdePuntos(pts);
-  avisoPlanta = "";
-  reconstruirTodo();
+  if (typeof activarFlujo === "function") activarFlujo(esFlujo);
 }
 
 /* ---------- eventos ---------- */
 const IDS_ENTRADA = [
-  "alto", "puerta1Pos", "puerta2Pos",
-  "tipoDifusor", "numDifusores",
-  "eqFans", "eqL", "eqA", "eqP",
+  "largoCm", "anchoCm", "anchoMenorCm", "brazoHCm", "brazoVCm", "altoCm",
+  "puerta1Pos", "puerta2Pos",
+  "tipoDifusor", "gamaFrio", "hpEquipo", "numDifusores", "sepPared", "sepLados",
   "velDifusor", "deltaTaire",
   "tint", "text", "hr", "hrInt",
   "aislamiento", "espesor",
   "producto", "tempProducto", "masa", "personas", "luces", "potluz", "motores", "seguridad",
 ];
 
-function bindInputs() {
-  const refrescar = () => {
-    leerEstadoDesdeInputs();
-    reconstruirTodo();
-  };
+function refrescarDesdeInputs() {
+  if (estado.recinto.tipo === "aislado") {
+    // guardar aislamiento y puertas elegidos por el usuario
+    const mat = document.getElementById("aislamiento");
+    if (mat && mat.value) estado.aislado.material = mat.value;
+    estado.aislado.espesor = num("espesor", 150, 20, 500);
+    aplicarFormaActual();
+    if (estado.puertas.length >= 2) {
+      estado.aislado.puertas = estado.puertas.map((p) => ({ ...p }));
+    }
+  }
+  leerEstadoDesdeInputs();
+  reconstruirTodo();
+}
 
+function bindInputs() {
   IDS_ENTRADA.forEach((id) => {
     const el = document.getElementById(id);
-    if (el) el.addEventListener("input", refrescar);
+    if (!el) return;
+    const ev = el.tagName === "SELECT" ? "change" : "input";
+    el.addEventListener(ev, refrescarDesdeInputs);
   });
 
   ["puerta1Lado", "puerta2Lado"].forEach((id) => {
@@ -231,38 +408,46 @@ function bindInputs() {
     if (!el) return;
     el.addEventListener("change", () => {
       leerPuertasDesdeSelects();
+      if (estado.recinto.tipo === "aislado") {
+        estado.aislado.puertas = estado.puertas.map((p) => ({ ...p }));
+      }
       reconstruirTodo();
     });
   });
 
-  const eqAuto = document.getElementById("eqAuto");
-  if (eqAuto) {
-    eqAuto.addEventListener("change", () => {
-      // Al pasar a medidas reales, partir de las dimensiones calculadas.
-      reconstruirTodo();
-    });
-  }
-
-  const btn = (id, fn) => {
+  const click = (id, fn) => {
     const el = document.getElementById(id);
     if (el) el.addEventListener("click", fn);
   };
 
-  btn("btnCalcular", refrescar);
-  btn("btnCentrar", () => encuadrar(geometriaTermica(), estado.alto, true));
-  btn("btnRect", () => aplicarPreset(PLANTA_RECTANGULO));
-  btn("btnTrapecio", () => aplicarPreset(PLANTA_TRAPECIO));
-  btn("btnL", () => aplicarPreset(PLANTA_L));
-  btn("btnResetPlanta", () => aplicarPreset(PLANTA_TRAPECIO));
-  btn("btnAddVertice", agregarVertice);
-  btn("tabCalculo", () => mostrarSeccion("calculo"));
-  btn("tabFlujo", () => mostrarSeccion("flujo"));
-  btn("btnSimularFlujo", () => mostrarSeccion("flujo"));
+  click("recintoAislado", () => elegirRecinto("aislado"));
+  click("recintoContenedor", () => elegirRecinto("contenedor"));
+  click("recintoReefer", () => elegirRecinto("reefer"));
+
+  const selVar = document.getElementById("recintoVariante");
+  if (selVar) selVar.addEventListener("change", () => elegirVariante(selVar.value));
+
+  click("btnFormaRect", () => elegirForma("rect"));
+  click("btnFormaTrapecio", () => elegirForma("trapecio"));
+  click("btnFormaL", () => elegirForma("L"));
+
+  click("btnCalcular", refrescarDesdeInputs);
+  click("btnCentrar", () => encuadrar(geometriaTermica(), estado.alto, true));
+  click("tabCalculo", () => mostrarSeccion("calculo"));
+  click("tabFlujo", () => mostrarSeccion("flujo"));
+  click("btnSimularFlujo", () => mostrarSeccion("flujo"));
 }
 
 window.addEventListener("DOMContentLoaded", () => {
-  estado.planta.lados = ladosDesdePuntos(estado.planta.puntos);
-  initMinimapa();
+  // estado inicial coherente con el DOM: cuarto aislado rectangular 710×330×210 cm
+  estado.recinto.tipo = "aislado";
+  estado.recinto.forma = estado.recinto.forma || "rect";
+  estado.aislado = { ...estado.aislado, ...leerDimsCm(), forma: estado.recinto.forma };
+  sincronizarRecintoUI();
+  aplicarFormaActual();
+  poblarSelectPuertas();
+  leerEstadoDesdeInputs();
+
   try {
     init3D();
   } catch (err) {
@@ -275,6 +460,6 @@ window.addEventListener("DOMContentLoaded", () => {
     console.error("No se pudo iniciar la simulación de flujo:", err);
   }
   bindInputs();
-  leerEstadoDesdeInputs();
   reconstruirTodo();
+  mostrarSeccion("flujo");
 });

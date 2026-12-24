@@ -1,5 +1,5 @@
 /* ============================================================
-   nucleo.js — constantes, estado, geometría y solver de lados
+   nucleo.js — constantes, estado, formas de cuarto y geometría
    ============================================================ */
 
 /* ---------- constantes físicas ---------- */
@@ -12,11 +12,49 @@ const Q_MAX_PARED = 9;          // W/m² objetivo para espesor recomendado
 
 const THROW_K = { bajoperfil: 10, biflujo: 8, pared: 10, piso: 7, tobera: 12 };
 const ETIQ_DIFUSOR = {
-  bajoperfil: "Unit cooler bajo perfil · techo",
+  bajoperfil: "Unit cooler techo estándar · catálogo DL/DD/DJ",
   biflujo: "Unit cooler techo · doble descarga",
   pared: "Unit cooler de pared",
   piso: "Evaporador de piso",
   tobera: "Tobera rotacional de techo",
+};
+
+/* ---------- formas estándar de cuarto (dimensiones en metros) ---------- */
+const FORMAS_CUARTO = {
+  rect: "Rectángulo",
+  trapecio: "Trapecio",
+  L: "Forma en L",
+};
+
+const DIMS_AISLADO_DEF = {
+  forma: "rect",
+  variante: "20",
+  largo: 7.10, ancho: 3.30, anchoMenor: 2.60,
+  brazoH: 1.80, brazoV: 2.20, alto: 2.10,
+  material: "0.025", espesor: 150,
+};
+
+/* Recintos estándar: al elegirlos se asumen dimensiones interiores,
+   aislamiento y puerta frontal (lado 3) de catálogo. */
+const RECINTOS_ESTANDAR = {
+  contenedor: {
+    etiqueta: "Contáiner frigorífico",
+    nota: "Contáiner frigorífico estándar: medidas interiores de catálogo, paneles de poliuretano inyectado de 100 mm (λ 0,022 W/m·K) y una puerta frontal de 0,90 m.",
+    material: "0.022", espesor: 100,
+    variantes: {
+      "20": { etiqueta: "20 pies", largo: 5.80, ancho: 2.30, alto: 2.26 },
+      "40": { etiqueta: "40 pies HC", largo: 11.98, ancho: 2.30, alto: 2.55 },
+    },
+  },
+  reefer: {
+    etiqueta: "Contáiner Reefer",
+    nota: "Contáiner Reefer estándar: aislamiento de poliuretano inyectado de 120 mm (λ 0,022 W/m·K), una puerta frontal y equipo de frío autónomo en la pared delantera.",
+    material: "0.022", espesor: 120,
+    variantes: {
+      "20": { etiqueta: "20 pies", largo: 5.44, ancho: 2.29, alto: 2.27 },
+      "40": { etiqueta: "40 pies HC", largo: 11.57, ancho: 2.28, alto: 2.54 },
+    },
+  },
 };
 
 /* ---------- utilidades ---------- */
@@ -51,35 +89,19 @@ function humedadAbs(T, HR) {
   return (0.62198 * pv) / (P - pv);
 }
 
-/* ---------- plantas predefinidas (coordenadas en metros, Y hacia abajo) ---------- */
-const PLANTA_TRAPECIO = [
-  { x: -3.55, y: 1.65 },
-  { x: 3.55, y: 0.90 },
-  { x: 3.55, y: -0.90 },
-  { x: -3.55, y: -1.65 },
-];
-const PLANTA_RECTANGULO = [
-  { x: -3.55, y: 1.65 },
-  { x: 3.55, y: 1.65 },
-  { x: 3.55, y: -1.65 },
-  { x: -3.55, y: -1.65 },
-];
-const PLANTA_L = [
-  { x: -3.55, y: 1.65 },
-  { x: 0.50, y: 1.65 },
-  { x: 0.50, y: -0.20 },
-  { x: 3.55, y: -0.20 },
-  { x: 3.55, y: -1.65 },
-  { x: -3.55, y: -1.65 },
-];
-
 /* ---------- estado ---------- */
 const estado = {
   planta: {
-    puntos: PLANTA_TRAPECIO.map((p) => ({ ...p })),
-    lados: [], // distancias reales escritas por el usuario (objetivos)
+    puntos: [],
+    lados: [],
   },
   alto: 2.10,
+  // tipo de recinto: "aislado" | "contenedor" | "reefer"
+  recinto: { tipo: "aislado", variante: "20", forma: "rect" },
+  // valores guardados del cuarto aislado para volver desde contáiner/reefer
+  aislado: { ...DIMS_AISLADO_DEF },
+  // separaciones de equipos: pared en pasos de 10 cm, entre equipos en pasos de 20 cm
+  equipos: { sepPared: 0.30, sepLados: 0.60 },
   puertas: [
     { lado: 3, pos: 0 },
     { lado: 1, pos: 0 },
@@ -93,6 +115,76 @@ const estado = {
 };
 
 let avisoPlanta = "";
+
+/* ---------- formas estándar ---------- */
+function sanearDimsForma(forma, d) {
+  const dims = {
+    largo: clamp(Number(d.largo) || 1, 0.3, 60),
+    ancho: clamp(Number(d.ancho) || 1, 0.3, 60),
+    anchoMenor: clamp(Number(d.anchoMenor) || 1, 0.2, 60),
+    brazoH: clamp(Number(d.brazoH) || 1, 0.2, 60),
+    brazoV: clamp(Number(d.brazoV) || 1, 0.2, 60),
+    alto: clamp(Number(d.alto) || 2.1, 0.5, 15),
+  };
+  if (forma === "trapecio") {
+    dims.anchoMenor = clamp(dims.anchoMenor, Math.min(dims.ancho, dims.largo) * 0.15, dims.ancho);
+  } else if (forma === "L") {
+    dims.brazoH = clamp(dims.brazoH, 0.2, Math.max(0.21, dims.ancho - 0.2));
+    dims.brazoV = clamp(dims.brazoV, 0.2, Math.max(0.21, dims.largo - 0.2));
+  }
+  return dims;
+}
+
+/** Devuelve los vértices (metros) de la forma estándar elegida, centrados en el origen. */
+function puntosDeForma(forma, dims) {
+  const d = sanearDimsForma(forma, dims);
+  const L = d.largo / 2, W = d.ancho / 2;
+  if (forma === "trapecio") {
+    const wm = d.anchoMenor / 2;
+    return [
+      { x: -L, y: wm }, { x: L, y: W }, { x: L, y: -W }, { x: -L, y: -wm },
+    ];
+  }
+  if (forma === "L") {
+    const a = d.brazoH, b = d.brazoV;
+    return [
+      { x: -L, y: W }, { x: L, y: W }, { x: L, y: W - a },
+      { x: -L + b, y: W - a }, { x: -L + b, y: -W }, { x: -L, y: -W },
+    ];
+  }
+  return [
+    { x: -L, y: W }, { x: L, y: W }, { x: L, y: -W }, { x: -L, y: -W },
+  ];
+}
+
+/** Recalcula puntos y lados de la planta según el recinto y sus dimensiones actuales. */
+function aplicarFormaEstado() {
+  let forma = "rect";
+  let d = { ...DIMS_AISLADO_DEF };
+  if (estado.recinto.tipo === "aislado") {
+    forma = estado.aislado.forma || "rect";
+    d = estado.aislado;
+  } else {
+    const rec = RECINTOS_ESTANDAR[estado.recinto.tipo];
+    const v = rec.variantes[estado.recinto.variante] || rec.variantes["20"];
+    d = { ...DIMS_AISLADO_DEF, largo: v.largo, ancho: v.ancho, alto: v.alto };
+  }
+  d = sanearDimsForma(forma, d);
+  estado.alto = d.alto;
+  estado.planta.puntos = puntosDeForma(forma, d);
+  estado.planta.lados = ladosDesdePuntos(estado.planta.puntos);
+  return { forma, dims: d };
+}
+
+/** Recinto estándar activo (o null si es cuarto aislado). */
+function recintoEstandarActual() {
+  const r = estado.recinto;
+  if (r.tipo === "aislado") return null;
+  const rec = RECINTOS_ESTANDAR[r.tipo];
+  if (!rec) return null;
+  const v = rec.variantes[r.variante] || rec.variantes["20"];
+  return { tipo: r.tipo, ...rec, variante: v, varianteId: r.variante };
+}
 
 /* ---------- geometría ---------- */
 function ladosDesdePuntos(puntos) {
@@ -158,10 +250,10 @@ function geometriaTermica() {
     }
     esRect = u.every((e, i) => {
       const f = u[(i + 1) % 4];
-      return Math.abs(e.x * f.x + e.y * f.y) < 0.06;
+      return Math.abs(e.x * f.x + e.y * f.y) < 0.012;
     });
-    const parOpuestos = Math.abs(u[0].x * u[2].x + u[0].y * u[2].y) > 0.98 ||
-      Math.abs(u[1].x * u[3].x + u[1].y * u[3].y) > 0.98;
+    const parOpuestos = Math.abs(u[0].x * u[2].x + u[0].y * u[2].y) > 0.995 ||
+      Math.abs(u[1].x * u[3].x + u[1].y * u[3].y) > 0.995;
     esTrapecio = !esRect && parOpuestos;
   }
 
@@ -177,6 +269,17 @@ function geometriaTermica() {
   };
 }
 
+function etiquetaFormaActual(g) {
+  if (estado.recinto.tipo !== "aislado") {
+    const r = recintoEstandarActual();
+    return r ? `${r.etiqueta} ${r.variante.etiqueta}` : "Rectángulo";
+  }
+  if (g && g.nLados === 6) return FORMAS_CUARTO.L;
+  if (g && g.esTrapecio) return FORMAS_CUARTO.trapecio;
+  if (g && g.esRect) return FORMAS_CUARTO.rect;
+  return `Polígono de ${g ? g.nLados : 0} lados`;
+}
+
 function puntoDentroPoligono(x, y, puntos) {
   let inside = false;
   for (let i = 0, j = puntos.length - 1; i < puntos.length; j = i++) {
@@ -187,94 +290,4 @@ function puntoDentroPoligono(x, y, puntos) {
     if (cruza) inside = !inside;
   }
   return inside;
-}
-
-function orient(a, b, c) {
-  return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-}
-
-function segmentosSeCruzan(a, b, c, d) {
-  const d1 = orient(c, d, a), d2 = orient(c, d, b);
-  const d3 = orient(a, b, c), d4 = orient(a, b, d);
-  return ((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0));
-}
-
-function esPoligonoSimple(puntos) {
-  const n = puntos.length;
-  for (let i = 0; i < n; i++) {
-    for (let j = i + 1; j < n; j++) {
-      if (i === j) continue;
-      if ((i + 1) % n === j || (j + 1) % n === i) continue;
-      if (segmentosSeCruzan(puntos[i], puntos[(i + 1) % n], puntos[j], puntos[(j + 1) % n])) {
-        return false;
-      }
-    }
-  }
-  return true;
-}
-
-/**
- * Ajusta el dibujo para que cada lado mida exactamente lo escrito.
- * La forma (ángulos) sale del dibujo; las distancias mandan.
- * Relajación de resortes + verificación de que la planta siga siendo válida.
- */
-function resolverPlanta(objetivos) {
-  const n = estado.planta.puntos.length;
-  avisoPlanta = "";
-
-  const target = objetivos.map((v) => (Number.isFinite(v) && v > 0.05 ? v : null));
-  if (target.some((v) => v === null)) {
-    avisoPlanta = "Completa todas las distancias (mayores que 0).";
-    return;
-  }
-
-  const suma = target.reduce((a, b) => a + b, 0);
-  const mayor = Math.max(...target);
-  if (mayor >= suma - mayor - 1e-6) {
-    avisoPlanta = "Una pared es más larga que la suma del resto: no se puede cerrar la planta.";
-    return;
-  }
-
-  const c0 = centroideDe(estado.planta.puntos);
-  let p = estado.planta.puntos.map((q) => ({ ...q }));
-
-  // Arranque: escalar por perímetro para acercarse a los objetivos.
-  const actual = ladosDesdePuntos(p).reduce((a, b) => a + b, 0);
-  if (actual > 1e-6) {
-    const s = suma / actual;
-    const c = centroideDe(p);
-    p = p.map((q) => ({ x: c.x + (q.x - c.x) * s, y: c.y + (q.y - c.y) * s }));
-  }
-
-  // Relajación: cada lado empuja sus extremos hasta medir lo pedido.
-  for (let it = 0; it < 240; it++) {
-    for (let i = 0; i < n; i++) {
-      const a = p[i], b = p[(i + 1) % n];
-      const dx = b.x - a.x, dy = b.y - a.y;
-      const len = Math.hypot(dx, dy) || 1e-9;
-      const err = len - target[i];
-      const ux = dx / len, uy = dy / len;
-      const paso = err * 0.25;
-      a.x += ux * paso; a.y += uy * paso;
-      b.x -= ux * paso; b.y -= uy * paso;
-    }
-  }
-
-  // Mantener el centro para que los difusores no se muevan.
-  const c1 = centroideDe(p);
-  p = p.map((q) => ({ x: q.x - c1.x + c0.x, y: q.y - c1.y + c0.y }));
-
-  if (!esPoligonoSimple(p)) {
-    avisoPlanta = "Esas distancias cruzan paredes. Ajusta los valores o redibuja la forma.";
-    return;
-  }
-
-  const logrados = ladosDesdePuntos(p);
-  const desvio = Math.max(...logrados.map((v, i) => Math.abs(v - target[i]) / target[i]));
-  if (desvio > 0.03) {
-    avisoPlanta = "Las distancias no cierran exactamente: revisa la forma o los valores.";
-  }
-
-  estado.planta.puntos = p;
-  estado.planta.lados = target.slice();
 }

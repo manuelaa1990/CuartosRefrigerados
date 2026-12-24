@@ -65,13 +65,13 @@ header p { color: var(--muted); font-size: .8rem; margin-top: .15rem; }
 /* ---------- layouts ---------- */
 .layout {
   display: grid;
-  grid-template-columns: 330px 1fr 330px;
+  grid-template-columns: 360px 1fr 350px;
   flex: 1 1 auto;
   min-height: 0;
 }
 .layout-flujo {
   display: grid;
-  grid-template-columns: 300px 1fr 320px;
+  grid-template-columns: 310px 1fr 320px;
   flex: 1 1 auto;
   min-height: 0;
 }
@@ -129,28 +129,23 @@ header p { color: var(--muted); font-size: .8rem; margin-top: .15rem; }
   border-radius: 6px; margin: .3rem 0 .6rem; line-height: 1.45;
 }
 
-.minimap-wrap {
-  background: #0b1120; border: 1px solid var(--border);
-  border-radius: 8px; padding: .4rem; text-align: center;
+/* recinto estándar, formas y dimensiones en cm */
+.recinto-btns, .forma-btns { margin-bottom: .5rem; }
+.recinto-btns button, .forma-btns button { padding: .45rem .3rem; }
+.recinto-btns button.activo {
+  background: linear-gradient(135deg, rgba(56,189,248,.28), rgba(14,165,233,.18));
+  color: #e0f2fe;
 }
-.minimap-wrap .hint-small { text-align: left; }
-#minimap {
-  width: 100%; aspect-ratio: 300 / 260; height: auto; display: block;
-  border-radius: 4px; touch-action: none; cursor: crosshair;
-  background: #0b1120;
+.dims-cm {
+  background: rgba(15, 23, 42, .65); border: 1px solid var(--border);
+  border-radius: 8px; padding: .5rem .55rem .1rem; margin-bottom: .45rem;
 }
-.minimap-tools {
-  display: flex; flex-wrap: wrap; gap: .25rem; margin-top: .4rem;
-}
-.minimap-tools button {
-  flex: 1 1 auto; width: auto; margin: 0; padding: .34rem .45rem;
-  background: #172033; color: var(--text); border: 1px solid var(--border);
-  font-size: .68rem; font-weight: 600; border-radius: 6px;
-}
-.minimap-tools button:hover {
-  transform: none; box-shadow: none;
-  border-color: var(--accent); color: var(--accent);
-}
+.dims-cm .row { margin-bottom: .4rem; }
+.dims-cm .row input { width: 110px; text-align: right; font-variant-numeric: tabular-nums; }
+.aviso-inline { color: #fbbf24; font-weight: 600; }
+#equipoCatalogo { line-height: 1.5; }
+#equipoCatalogo b { color: #e0f2fe; }
+#puertasWrap .row { margin-bottom: .4rem; }
 
 .lados-list { display: flex; flex-direction: column; gap: .25rem; margin-bottom: .4rem; }
 .lado-row { margin-bottom: 0; }
@@ -507,3 +502,5 @@ input:disabled, select:disabled { opacity: .45; cursor: not-allowed; }
 .clave-impulsion { background: linear-gradient(90deg, #254ee2, #a5dcff); }
 .clave-succion { background: linear-gradient(90deg, #ffb070, #f97316); }
 .clave-lineas { background: linear-gradient(90deg, #3a7bf0 0%, #a5dcff 45%, #f97316 100%); }
+.clave-aire { background: linear-gradient(90deg, #34d399, #a7f3d0); }
+.clave-pvc { background: linear-gradient(90deg, #8b5cf6, #ddd6fe); }

@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Calculadora de cuartos fríos con planta editable: dibuja la forma real, ingresa las distancias de cada pared y obtén la carga térmica." />
-  <title>🧊 Cuarto Frío 3D — Planta editable y carga térmica</title>
+  <meta name="description" content="Simulador de flujo de aire de cuartos fríos con evaporadores estándar LBP/MBP/HBP y cálculo simplificado de carga térmica." />
+  <title>🧊 Cuarto Frío 3D — Simulador de flujo de aire y carga térmica</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='26' font-size='26'%3E%F0%9F%A7%8A%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="styles.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -13,194 +13,35 @@
 <body>
   <header>
     <h1>🧊 Cuarto Frío 3D</h1>
-    <p>Dibuja la planta real · ingresa las distancias de cada pared · cálculo térmico en vivo</p>
+    <p>Simulador de flujo de aire · cortinas de aire y PVC · evaporadores estándar LBP / MBP / HBP</p>
   </header>
 
   <nav class="tabs" role="tablist" aria-label="Secciones de la aplicación">
-    <button type="button" class="tab-btn activo" id="tabCalculo" role="tab" aria-selected="true" aria-controls="seccionCalculo">
-      📊 Cálculo de carga térmica
-    </button>
-    <button type="button" class="tab-btn" id="tabFlujo" role="tab" aria-selected="false" aria-controls="seccionFlujo">
+    <button type="button" class="tab-btn activo" id="tabFlujo" role="tab" aria-selected="true" aria-controls="seccionFlujo">
       🌬️ Simulación de flujo de aire
+    </button>
+    <button type="button" class="tab-btn" id="tabCalculo" role="tab" aria-selected="false" aria-controls="seccionCalculo">
+      🧮 Cálculo de carga térmica
     </button>
   </nav>
 
-  <main class="layout" id="seccionCalculo" role="tabpanel" aria-labelledby="tabCalculo">
-    <!-- PANEL IZQUIERDO -->
-    <aside class="panel">
-      <h2>🗺️ Planta (dibuja la forma)</h2>
-      <div class="minimap-wrap">
-        <canvas id="minimap" aria-label="Editor de planta del cuarto frío"></canvas>
-        <div class="minimap-tools">
-          <button type="button" id="btnRect">▭ Rectángulo</button>
-          <button type="button" id="btnTrapecio">⏢ Trapecio</button>
-          <button type="button" id="btnL">⌐ Forma en L</button>
-          <button type="button" id="btnAddVertice">➕ Vértice</button>
-          <button type="button" id="btnResetPlanta">↺ Reiniciar</button>
-        </div>
-        <p class="hint-small">
-          <b>Arrastra</b> los vértices para dibujar la forma.<br>
-          <b>Doble clic</b> en un lado agrega un vértice · en un vértice lo quita.<br>
-          <b>Arrastra</b> los equipos ❄️ para fijar su lugar.
-        </p>
-      </div>
-
-      <h2>📏 Distancias reales de cada pared (m)</h2>
-      <div id="ladosList" class="lados-list"></div>
-      <p class="hint-small">
-        Escribe las medidas reales: el dibujo se ajusta a ellas y el cálculo usa esos metros.
-      </p>
-      <p class="warn" id="avisoPlanta" hidden></p>
-
-      <div class="row">
-        <label for="alto">Alto / Techo H (m)</label>
-        <input type="number" id="alto" value="2.10" step="0.05" min="0.5" max="15" inputmode="decimal" />
-      </div>
-
-      <h2>🚪 Puertas</h2>
-      <div class="row">
-        <label for="puerta1Lado">Puerta 1 · pared</label>
-        <select id="puerta1Lado"></select>
-      </div>
-      <div class="row">
-        <label for="puerta1Pos">Puerta 1 · posición (m)</label>
-        <input type="number" id="puerta1Pos" value="0" step="0.1" inputmode="decimal" />
-      </div>
-      <div class="row">
-        <label for="puerta2Lado">Puerta 2 · pared</label>
-        <select id="puerta2Lado"></select>
-      </div>
-      <div class="row">
-        <label for="puerta2Pos">Puerta 2 · posición (m)</label>
-        <input type="number" id="puerta2Pos" value="0" step="0.1" inputmode="decimal" />
-      </div>
-
-      <h2>🌀 Difusores / Evaporadores</h2>
-      <div class="row">
-        <label for="tipoDifusor">Modelo</label>
-        <select id="tipoDifusor">
-          <option value="bajoperfil" selected>Unit cooler bajo perfil · techo</option>
-          <option value="biflujo">Unit cooler techo · doble descarga</option>
-          <option value="pared">Unit cooler de pared · frontal</option>
-          <option value="piso">Evaporador de piso · 2 a 4 vent.</option>
-          <option value="tobera">Tobera rotacional de techo</option>
-        </select>
-      </div>
-      <p class="hint-small">
-        <b>Arrastra los equipos en el minimapa</b> para fijar su lugar.<br>
-        El tamaño (L×A×F) se calcula a escala según el caudal y el cuarto, o aplica las medidas reales del equipo.
-      </p>
-      <div class="row">
-        <label for="numDifusores">Nº equipos (1-4)</label>
-        <input type="number" id="numDifusores" value="2" step="1" min="1" max="4" />
-      </div>
-      <p class="hint-small" id="equiposPos"></p>
-
-      <label class="check-row" for="eqAuto">
-        <input type="checkbox" id="eqAuto" checked />
-        <span>Dimensionar automáticamente (caudal y cuarto)</span>
-      </label>
-
-      <div class="row">
-        <label for="eqFans">Ventiladores por equipo</label>
-        <input type="number" id="eqFans" value="1" step="1" min="1" max="8" />
-      </div>
-      <div class="row">
-        <label for="eqL">Largo real L (m)</label>
-        <input type="number" id="eqL" value="0.66" step="0.01" min="0.2" max="8" inputmode="decimal" />
-      </div>
-      <div class="row">
-        <label for="eqA">Alto real A (m)</label>
-        <input type="number" id="eqA" value="0.58" step="0.01" min="0.1" max="4" inputmode="decimal" />
-      </div>
-      <div class="row">
-        <label for="eqP">Fondo real F (m)</label>
-        <input type="number" id="eqP" value="0.64" step="0.01" min="0.1" max="4" inputmode="decimal" />
-      </div>
-
-      <div class="row">
-        <label for="velDifusor">Velocidad (m/s)</label>
-        <input type="number" id="velDifusor" value="2.5" step="0.1" min="0.5" max="10" inputmode="decimal" />
-      </div>
-      <div class="row">
-        <label for="deltaTaire">ΔT aire (K)</label>
-        <input type="number" id="deltaTaire" value="6" step="0.5" min="1" max="20" inputmode="decimal" />
-      </div>
-
-      <h2>🌡️ Condiciones térmicas</h2>
-      <div class="row"><label for="tint">Temp. interior (°C)</label><input type="number" id="tint" value="2" step="0.5" inputmode="decimal" /></div>
-      <div class="row"><label for="text">Temp. exterior (°C)</label><input type="number" id="text" value="30" step="0.5" inputmode="decimal" /></div>
-      <div class="row"><label for="hr">Humedad exterior (%)</label><input type="number" id="hr" value="60" step="1" min="0" max="100" /></div>
-      <div class="row"><label for="hrInt">Humedad interior (%)</label><input type="number" id="hrInt" value="90" step="1" min="0" max="100" /></div>
-
-      <h2>🧱 Aislamiento</h2>
-      <div class="row">
-        <label for="aislamiento">Material</label>
-        <select id="aislamiento">
-          <option value="0.022">Poliuretano inyectado</option>
-          <option value="0.025" selected>Poliuretano panel</option>
-          <option value="0.030">Poliestireno</option>
-          <option value="0.040">Lana mineral</option>
-        </select>
-      </div>
-      <div class="row"><label for="espesor">Espesor (mm)</label><input type="number" id="espesor" value="150" step="10" min="20" max="500" /></div>
-
-      <h2>📦 Producto y uso</h2>
-      <div class="row">
-        <label for="producto">Producto</label>
-        <select id="producto">
-          <option value="1.80" data-lat="0">Frutas y verduras</option>
-          <option value="2.10" data-lat="0" selected>Carne fresca</option>
-          <option value="1.90" data-lat="0">Pescado fresco</option>
-          <option value="1.60" data-lat="0">Lácteos</option>
-          <option value="1.55" data-lat="334">Congelados</option>
-          <option value="0.00" data-lat="0">Vacío</option>
-        </select>
-      </div>
-      <div class="row"><label for="tempProducto">Temp. entrada producto (°C)</label><input type="number" id="tempProducto" value="20" step="1" inputmode="decimal" /></div>
-      <div class="row"><label for="masa">Masa (kg/día)</label><input type="number" id="masa" value="500" step="10" min="0" /></div>
-      <div class="row"><label for="personas">Personas</label><input type="number" id="personas" value="2" min="0" /></div>
-      <div class="row"><label for="luces">Luces (h/día)</label><input type="number" id="luces" value="4" min="0" max="24" /></div>
-      <div class="row"><label for="potluz">Pot. luz (W)</label><input type="number" id="potluz" value="100" min="0" /></div>
-      <div class="row"><label for="motores">Motores (W)</label><input type="number" id="motores" value="400" min="0" /></div>
-      <div class="row"><label for="seguridad">Seguridad (%)</label><input type="number" id="seguridad" value="15" min="0" max="50" /></div>
-
-      <button type="button" id="btnCalcular">🔄 Recalcular</button>
-    </aside>
-
-    <!-- VISOR 3D -->
-    <section class="viewport">
-      <div id="canvas3d"></div>
-      <div class="overlay-info">
-        <span>🖱️ Arrastra para rotar · Rueda para zoom · <b>R</b> activar/desactivar giro</span>
-      </div>
-      <div class="dimension-tags">
-        <span class="tag tag-l" id="tagL">L: 7.10 m</span>
-        <span class="tag tag-wa" id="tagW">W: 3.30 m</span>
-        <span class="tag tag-wb" id="tagArea">Área: 18.1 m²</span>
-        <span class="tag tag-h" id="tagH">H: 2.10 m</span>
-      </div>
-      <div class="shape-badge" id="shapeBadge">Trapecio</div>
-      <div class="difusor-badge" id="difusorBadge">🌀 Difusor: —</div>
-      <button type="button" class="btn-simular" id="btnSimularFlujo">🌬️ Simular flujo de aire</button>
-      <button type="button" class="btn-centrar" id="btnCentrar">🎯 Centrar vista</button>
-    </section>
-
-    <!-- RESULTADOS -->
-    <aside class="panel results" id="resultados" aria-live="polite">
-      <h2>📊 Resultados</h2>
-      <p class="hint">Ingresa las dimensiones térmicas.</p>
-    </aside>
-  </main>
-
   <!-- ============================================================
-       SECCIÓN 2: SIMULACIÓN DE FLUJO DE AIRE DENTRO DEL RECINTO
+       SECCIÓN PRINCIPAL: SIMULACIÓN DE FLUJO DE AIRE
        ============================================================ -->
-  <main class="layout-flujo" id="seccionFlujo" role="tabpanel" aria-labelledby="tabFlujo" hidden>
+  <main class="layout-flujo" id="seccionFlujo" role="tabpanel" aria-labelledby="tabFlujo">
     <aside class="panel panel-flujo">
       <h2>🌬️ Flujo de aire en el recinto</h2>
-      <p class="hint-small" id="flujoResumen">Abre esta sección para ajustar la simulación a la planta actual.</p>
+      <p class="hint-small" id="flujoResumen">Ajustando la simulación a la planta actual…</p>
       <button type="button" class="btn-sec btn-destacado" id="btnAjustarFlujo">🔄 Ajustar a la planta actual</button>
+
+      <h2>🧭 Vista de la simulación</h2>
+      <div class="seg-control">
+        <div class="seg-btns">
+          <button type="button" id="flVistaPlanta" class="activo">🗺️ Planta</button>
+          <button type="button" id="flVistaLateral">📐 Lateral</button>
+        </div>
+        <p class="hint-small" id="flVistaHint">Planta: recorrido del aire a la altura del evaporador. Lateral: corte vertical con la altura real de la mercancía y el reparto del aire en altura.</p>
+      </div>
 
       <h2>🎛️ Escenario</h2>
       <div class="carga-box">
@@ -238,11 +79,13 @@
         </div>
       </div>
       <div class="seg-control">
-        <div class="seg-label">Cortina de aire en puerta</div>
+        <div class="seg-label">Cortina en puerta</div>
         <div class="seg-btns">
-          <button type="button" id="flCurtainOn">Activa</button>
-          <button type="button" id="flCurtainOff" class="activo">Inactiva</button>
+          <button type="button" id="flCurtainNone" class="activo">Sin cortina</button>
+          <button type="button" id="flCurtainAir">Aire</button>
+          <button type="button" id="flCurtainPvc">PVC</button>
         </div>
+        <p class="hint-small" id="flCurtainHint">Puerta abierta sin cortina: entra todo el aire cálido del exterior por el umbral.</p>
       </div>
       <div class="seg-control">
         <div class="seg-label">Velocidad del ventilador <span id="flFanLabel" class="seg-valor">100 %</span></div>
@@ -289,7 +132,7 @@
         <span class="tag tag-h" id="flTagCarga">—</span>
       </div>
       <div id="flAlert" class="flujo-alert" role="status">Ajustando simulación…</div>
-      <p class="flujo-foot">Vista en planta a escala real · azul = frío (oscuro más frío) · naranja = calor · bloque = huella real, relleno = altura de carga.</p>
+      <p class="flujo-foot" id="flujoFoot">Vista en planta a escala real · azul = frío (oscuro más frío) · naranja = calor · bloque = huella real, relleno = altura de carga.</p>
     </section>
 
     <aside class="panel panel-flujo-right">
@@ -319,15 +162,216 @@
         <li><i class="clave clave-impulsion"></i><span><b>Impulsión:</b> penacho azul que sale oscuro de la boca del evaporador y se aclara al mezclarse.</span></li>
         <li><i class="clave clave-succion"></i><span><b>Succión:</b> filetes naranjas que convergen hacia la boca de retorno; el aire vuelve más cálido.</span></li>
         <li><i class="clave clave-lineas"></i><span>Líneas, flechas y partículas toman el color de la temperatura del aire que atraviesan.</span></li>
+        <li><i class="clave clave-aire"></i><span><b>Cortina de aire:</b> barrera direccional en el umbral; corta ~90 % de la infiltración y aporta el calor del motor.</span></li>
+        <li><i class="clave clave-pvc"></i><span><b>Cortina de PVC:</b> láminas que frenan el penacho cálido; cortan ~60–65 % de la infiltración sin consumo.</span></li>
       </ul>
 
-      <p class="warn">⚠️ Simulación CFD 2D simplificada y orientativa: no sustituye un estudio CFD ni la selección del fabricante. El flujo se calcula con un campo vectorial heurístico (chorros, recirculación, obstáculos y puerta) sobre la planta real del cuarto.</p>
+      <p class="warn">⚠️ Simulación CFD 2D simplificada y orientativa: no sustituye un estudio CFD ni la selección del fabricante. El flujo se calcula con un campo vectorial heurístico (chorros, recirculación, obstáculos, puerta y cortinas) sobre la planta real del cuarto.</p>
+    </aside>
+  </main>
+
+  <!-- ============================================================
+       SUBMENÚ: CÁLCULO DE CARGA TÉRMICA (SIMPLIFICADO)
+       ============================================================ -->
+  <main class="layout" id="seccionCalculo" role="tabpanel" aria-labelledby="tabCalculo" hidden>
+    <aside class="panel">
+      <h2>❄️ Recinto</h2>
+      <div class="seg-btns recinto-btns" role="group" aria-label="Tipo de recinto">
+        <button type="button" id="recintoAislado" class="activo">Cuarto aislado</button>
+        <button type="button" id="recintoContenedor">Contáiner</button>
+        <button type="button" id="recintoReefer">Reefer</button>
+      </div>
+      <div class="row" id="rowRecintoVar" hidden>
+        <label for="recintoVariante">Tamaño del contáiner</label>
+        <select id="recintoVariante">
+          <option value="20">20 pies</option>
+          <option value="40">40 pies HC</option>
+        </select>
+      </div>
+      <p class="hint-small" id="recintoNota">Cuarto frío aislado: define la forma y las medidas interiores en centímetros.</p>
+
+      <h2>📐 Forma y dimensiones (cm)</h2>
+      <div class="seg-btns forma-btns" id="formasBtns" role="group" aria-label="Forma estándar del cuarto">
+        <button type="button" id="btnFormaRect" class="activo">▭ Rectángulo</button>
+        <button type="button" id="btnFormaTrapecio">⏢ Trapecio</button>
+        <button type="button" id="btnFormaL">⌐ Forma en L</button>
+      </div>
+      <div class="dims-cm">
+        <div class="row"><label for="largoCm">Largo (cm)</label><input type="number" id="largoCm" value="710" step="5" min="50" max="6000" inputmode="decimal" /></div>
+        <div class="row" id="filaAncho"><label for="anchoCm">Ancho (cm)</label><input type="number" id="anchoCm" value="330" step="5" min="50" max="6000" inputmode="decimal" /></div>
+        <div class="row" id="filaAnchoMenor" hidden><label for="anchoMenorCm">Ancho lado menor (cm)</label><input type="number" id="anchoMenorCm" value="260" step="5" min="30" max="6000" inputmode="decimal" /></div>
+        <div class="row" id="filaBrazoH" hidden><label for="brazoHCm">Brazo horizontal (cm)</label><input type="number" id="brazoHCm" value="180" step="5" min="20" max="6000" inputmode="decimal" /></div>
+        <div class="row" id="filaBrazoV" hidden><label for="brazoVCm">Brazo vertical (cm)</label><input type="number" id="brazoVCm" value="220" step="5" min="20" max="6000" inputmode="decimal" /></div>
+        <div class="row"><label for="altoCm">Alto / Techo H (cm)</label><input type="number" id="altoCm" value="210" step="5" min="50" max="1500" inputmode="decimal" /></div>
+      </div>
+      <p class="hint-small" id="dimsHint">Medidas interiores en centímetros. Elige una forma estándar o cambia largo, ancho y alto.</p>
+      <p class="warn" id="avisoPlanta" hidden></p>
+
+      <h2>🚪 Puertas</h2>
+      <div id="puertasWrap">
+        <div class="row">
+          <label for="puerta1Lado">Puerta 1 · pared</label>
+          <select id="puerta1Lado"></select>
+        </div>
+        <div class="row">
+          <label for="puerta1Pos">Puerta 1 · posición (m)</label>
+          <input type="number" id="puerta1Pos" value="0" step="0.1" inputmode="decimal" />
+        </div>
+        <div class="row">
+          <label for="puerta2Lado">Puerta 2 · pared</label>
+          <select id="puerta2Lado"></select>
+        </div>
+        <div class="row">
+          <label for="puerta2Pos">Puerta 2 · posición (m)</label>
+          <input type="number" id="puerta2Pos" value="0" step="0.1" inputmode="decimal" />
+        </div>
+      </div>
+      <p class="hint-small" id="puertasNota" hidden>Contáiner / Reefer: se asume una puerta frontal de 0,90 m en el testero (lado 1), según catálogo.</p>
+
+      <h2>🌀 Evaporadores (catálogo asiático)</h2>
+      <div class="row">
+        <label for="tipoDifusor">Serie</label>
+        <select id="tipoDifusor">
+          <option value="bajoperfil" selected>DD · techo bajo perfil</option>
+          <option value="biflujo">DDJ · techo doble descarga</option>
+          <option value="pared">DL · pared</option>
+          <option value="piso">DLF · piso</option>
+          <option value="tobera">DJ · tobera rotacional</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="gamaFrio">Gama de temperatura</label>
+        <select id="gamaFrio">
+          <option value="HBP" selected>HBP · 0 a +10 °C</option>
+          <option value="MBP">MBP · −10 a 0 °C</option>
+          <option value="LBP">LBP · −25 a −15 °C</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="hpEquipo">Referencia comercial</label>
+        <select id="hpEquipo">
+          <option value="auto" selected>Auto (según carga)</option>
+          <option value="0.5">0,5 HP</option>
+          <option value="0.75">0,75 HP</option>
+          <option value="1">1 HP</option>
+          <option value="1.5">1,5 HP</option>
+          <option value="2">2 HP</option>
+          <option value="2.5">2,5 HP</option>
+          <option value="3">3 HP</option>
+          <option value="4">4 HP</option>
+          <option value="5">5 HP</option>
+          <option value="6">6 HP</option>
+          <option value="8">8 HP</option>
+          <option value="10">10 HP</option>
+          <option value="12">12 HP</option>
+        </select>
+      </div>
+      <p class="hint-small" id="equipoCatalogo">—</p>
+      <div class="row">
+        <label for="numDifusores">Nº equipos (1-4)</label>
+        <input type="number" id="numDifusores" value="2" step="1" min="1" max="4" />
+      </div>
+      <div class="row">
+        <label for="sepPared">Separación a pared (10 cm)</label>
+        <select id="sepPared">
+          <option value="0.10">10 cm</option>
+          <option value="0.20">20 cm</option>
+          <option value="0.30" selected>30 cm</option>
+          <option value="0.40">40 cm</option>
+          <option value="0.50">50 cm</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="sepLados">Separación lateral / equipos (20 cm)</label>
+        <select id="sepLados">
+          <option value="0.20">20 cm</option>
+          <option value="0.40">40 cm</option>
+          <option value="0.60" selected>60 cm</option>
+          <option value="0.80">80 cm</option>
+          <option value="1.00">100 cm</option>
+          <option value="1.20">120 cm</option>
+        </select>
+      </div>
+      <p class="hint-small" id="equiposPos"></p>
+
+      <div class="row">
+        <label for="velDifusor">Velocidad (m/s)</label>
+        <input type="number" id="velDifusor" value="2.5" step="0.1" min="0.5" max="10" inputmode="decimal" />
+      </div>
+      <div class="row">
+        <label for="deltaTaire">ΔT aire (K)</label>
+        <input type="number" id="deltaTaire" value="6" step="0.5" min="1" max="20" inputmode="decimal" />
+      </div>
+
+      <h2>🌡️ Condiciones térmicas</h2>
+      <div class="row"><label for="tint">Temp. interior (°C)</label><input type="number" id="tint" value="2" step="0.5" inputmode="decimal" /></div>
+      <div class="row"><label for="text">Temp. exterior (°C)</label><input type="number" id="text" value="30" step="0.5" inputmode="decimal" /></div>
+      <div class="row"><label for="hr">Humedad exterior (%)</label><input type="number" id="hr" value="60" step="1" min="0" max="100" /></div>
+      <div class="row"><label for="hrInt">Humedad interior (%)</label><input type="number" id="hrInt" value="90" step="1" min="0" max="100" /></div>
+
+      <h2>🧱 Aislamiento</h2>
+      <div class="row">
+        <label for="aislamiento">Material</label>
+        <select id="aislamiento">
+          <option value="0.022">Poliuretano inyectado</option>
+          <option value="0.025" selected>Poliuretano panel</option>
+          <option value="0.030">Poliestireno</option>
+          <option value="0.040">Lana mineral</option>
+        </select>
+      </div>
+      <div class="row"><label for="espesor">Espesor (mm)</label><input type="number" id="espesor" value="150" step="10" min="20" max="500" /></div>
+      <p class="hint-small" id="aislamientoNota" hidden></p>
+
+      <h2>📦 Producto y uso</h2>
+      <div class="row">
+        <label for="producto">Producto</label>
+        <select id="producto">
+          <option value="1.80" data-lat="0">Frutas y verduras</option>
+          <option value="2.10" data-lat="0" selected>Carne fresca</option>
+          <option value="1.90" data-lat="0">Pescado fresco</option>
+          <option value="1.60" data-lat="0">Lácteos</option>
+          <option value="1.55" data-lat="334">Congelados</option>
+          <option value="0.00" data-lat="0">Vacío</option>
+        </select>
+      </div>
+      <div class="row"><label for="tempProducto">Temp. entrada producto (°C)</label><input type="number" id="tempProducto" value="20" step="1" inputmode="decimal" /></div>
+      <div class="row"><label for="masa">Masa (kg/día)</label><input type="number" id="masa" value="500" step="10" min="0" /></div>
+      <div class="row"><label for="personas">Personas</label><input type="number" id="personas" value="2" min="0" /></div>
+      <div class="row"><label for="luces">Luces (h/día)</label><input type="number" id="luces" value="4" min="0" max="24" /></div>
+      <div class="row"><label for="potluz">Pot. luz (W)</label><input type="number" id="potluz" value="100" min="0" /></div>
+      <div class="row"><label for="motores">Motores (W)</label><input type="number" id="motores" value="400" min="0" /></div>
+      <div class="row"><label for="seguridad">Seguridad (%)</label><input type="number" id="seguridad" value="15" min="0" max="50" /></div>
+
+      <button type="button" id="btnCalcular">🔄 Recalcular</button>
+    </aside>
+
+    <!-- VISOR 3D -->
+    <section class="viewport">
+      <div id="canvas3d"></div>
+      <div class="overlay-info">
+        <span>🖱️ Arrastra para rotar · Rueda para zoom · <b>R</b> activar/desactivar giro</span>
+      </div>
+      <div class="dimension-tags">
+        <span class="tag tag-l" id="tagL">L: 7.10 m</span>
+        <span class="tag tag-wa" id="tagW">W: 3.30 m</span>
+        <span class="tag tag-wb" id="tagArea">Área: 18.1 m²</span>
+        <span class="tag tag-h" id="tagH">H: 2.10 m</span>
+      </div>
+      <div class="shape-badge" id="shapeBadge">Rectángulo</div>
+      <div class="difusor-badge" id="difusorBadge">🌀 Difusor: —</div>
+      <button type="button" class="btn-simular" id="btnSimularFlujo">🌬️ Ir al simulador de flujo</button>
+      <button type="button" class="btn-centrar" id="btnCentrar">🎯 Centrar vista</button>
+    </section>
+
+    <!-- RESULTADOS -->
+    <aside class="panel results" id="resultados" aria-live="polite">
+      <h2>📊 Resultados</h2>
+      <p class="hint">Ingresa las dimensiones térmicas.</p>
     </aside>
   </main>
 
   <script src="js/nucleo.js"></script>
   <script src="js/difusores.js"></script>
-  <script src="js/minimapa.js"></script>
   <script src="js/escena3d.js"></script>
   <script src="js/calculo.js"></script>
   <script src="js/flujo.js"></script>

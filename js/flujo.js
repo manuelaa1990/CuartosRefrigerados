@@ -9,10 +9,14 @@
 const flujo = {
   canvas: null, ctx: null, dpr: 1, w: 0, h: 0,
   vista: { escala: 40, ox: 0, oy: 0, cx: 0, cy: 0 },
+  vistaLat: null, offLat: null, clusters: [],
   visible: false, pausado: false, corriendo: false, raf: 0,
   geoDirty: true, ajustado: false, frame: 0, t: 0,
   avisoAjuste: "", avisoHasta: 0,
-  config: { palletsMode: "bloqueados", doorOpen: true, airCurtain: false, fanSpeed: 1.0, fanAngle: 10, cargaTipo: "pallet", cargaCantidad: 2 },
+  config: {
+    palletsMode: "bloqueados", doorOpen: true, curtain: "ninguna",
+    fanSpeed: 1.0, fanAngle: 10, cargaTipo: "pallet", cargaCantidad: 2, vista: "planta",
+  },
   capas: { heat: true, particles: true, stream: true, arrows: true, labels: true, pallets: true },
   geo: null, grid: null, off: null, carga: null,
   pallets: [], salidas: [], succiones: [], frentes: [], particles: [], lineas: [],
@@ -50,6 +54,42 @@ const CARGAS_FLUJO = {
 const CARGA_TIPO_DEF = "pallet";
 const CARGA_CANT_DEF = 2;
 const CARGA_TAPA_PCT = 0.82; // a partir de aquí la carga tapa el barrido superior
+
+/* ---------- cortinas de puerta: efecto térmico ----------
+   "ninguna": puerta abierta sin barrera (≈85 % de la infiltración del umbral).
+   "aire": cortina de aire direccional; corta ≈90 % (queda ≈10 %), pero el
+           motor aporta ≈+0,25 kW (≈+5 % del calor base junto a la puerta).
+   "pvc": cortina de láminas flexibles; corta ≈60–65 % (queda ≈32 %), sin
+          consumo; frena el penacho cálido y deja pasar un resto. */
+const CORTINAS_FLUJO = {
+  ninguna: { etiqueta: "Sin cortina", fraccion: 0.85, motor: 0, probCaliente: 0.22, textura: "ninguna" },
+  aire: { etiqueta: "Cortina de aire", fraccion: 0.10, motor: 0.05, probCaliente: 0.05, textura: "aire" },
+  pvc: { etiqueta: "Cortina de PVC", fraccion: 0.32, motor: 0, probCaliente: 0.10, textura: "pvc" },
+};
+
+function cortinaFlujo() {
+  const c = flujo.config.curtain;
+  return CORTINAS_FLUJO[c] ? c : "ninguna";
+}
+
+function infoCortinaFlujo(c) {
+  return CORTINAS_FLUJO[c || cortinaFlujo()] || CORTINAS_FLUJO.ninguna;
+}
+
+function textoCortinaFlujo(c) {
+  const k = c || cortinaFlujo();
+  if (!flujo.config.doorOpen) return "Puerta cerrada: la cortina no interviene y no hay infiltración.";
+  if (k === "aire") return "Cortina de aire: corta ~90 % de la infiltración (queda ~10 %) y aporta ~+0,25 kW de calor de motor en el umbral.";
+  if (k === "pvc") return "Cortina de PVC: corta ~60–65 % de la infiltración (queda ~32 %), sin consumo; frena el penacho cálido.";
+  return "Puerta abierta sin cortina: entra ~85 % del aire cálido del exterior por el umbral.";
+}
+
+function textoEstadoPuertaFlujo() {
+  const cfg = flujo.config;
+  if (!cfg.doorOpen) return "cerrada";
+  const c = cortinaFlujo();
+  return c === "aire" ? "cortina de aire" : c === "pvc" ? "cortina de PVC" : "abierta sin cortina";
+}
 
 function tipoCargaFlujo() {
   return CARGAS_FLUJO[flujo.config.cargaTipo] || CARGAS_FLUJO[CARGA_TIPO_DEF];
@@ -162,8 +202,11 @@ function puertasFlujo(g) {
     const dx = b.x - a.x, dy = b.y - a.y;
     const len = Math.hypot(dx, dy) || 1;
     const ux = dx / len, uy = dy / len;
-    const off = clamp(pu.pos || 0, -(len / 2 - 0.35), len / 2 - 0.35);
-    const wPuerta = Math.min(1.0, len * 0.35);
+    const off = clamp(pu.pos || 0, -(len / 2 - 0.45), len / 2 - 0.45);
+    // contáiner / reefer: puerta frontal de 0,90 m de catálogo
+    const wPuerta = estado.recinto.tipo !== "aislado"
+      ? Math.min(0.90, len - 0.1)
+      : Math.min(1.0, len * 0.35);
     const mx = (a.x + b.x) / 2 + ux * off;
     const my = (a.y + b.y) / 2 + uy * off;
     let nx = -uy, ny = ux;
@@ -477,15 +520,17 @@ function velocidadEnPunto(x, y) {
     }
   }
 
-  // 3) puertas: infiltración o barrera de cortina
+  // 3) puertas: infiltración o barrera de cortina (aire direccional / PVC)
   if (cfg.doorOpen) {
+    const cortina = cortinaFlujo();
     for (const pu of geo.puertas) {
       const rx = x - pu.mx, ry = y - pu.my;
       const along = rx * pu.nx + ry * pu.ny;
       const lat = rx * pu.ux + ry * pu.uy;
       const halfW = pu.ancho / 2;
       if (along <= -0.1) continue;
-      if (cfg.airCurtain) {
+      if (cortina === "aire") {
+        // chorro tangencial de la cortina de aire que desvía el penacho cálido
         if (along < 0.7 && Math.abs(lat) < halfW + 0.25) {
           const w = Math.exp(-along / 0.3) * Math.exp(-Math.pow(Math.max(0, Math.abs(lat) - halfW) / 0.3, 2));
           const dir = lat >= 0 ? 1 : -1;
@@ -493,12 +538,20 @@ function velocidadEnPunto(x, y) {
           vy += (pu.uy * dir * 1.1 + pu.ny * 0.25) * w * fan;
         }
       } else {
-        const len = 2.1;
+        // sin cortina: penacho cálido completo; PVC: resto frenado por las láminas
+        const atenua = cortina === "pvc" ? 0.38 : 1;
+        const len = cortina === "pvc" ? 1.55 : 2.1;
         if (along < len && Math.abs(lat) < halfW + 0.45) {
           const w = Math.exp(-Math.pow(along / len, 1.5)) *
             Math.exp(-Math.pow(Math.max(0, Math.abs(lat) - halfW) / (0.35 + along * 0.22), 2));
-          vx += pu.nx * w * 0.85;
-          vy += pu.ny * w * 0.85;
+          vx += pu.nx * w * 0.85 * atenua;
+          vy += pu.ny * w * 0.85 * atenua;
+          if (cortina === "pvc" && along < 0.30) {
+            // las láminas dejan un pequeño remolino lateral en el umbral
+            const dir = lat >= 0 ? 1 : -1;
+            vx += pu.ux * dir * 0.26 * w;
+            vy += pu.uy * dir * 0.26 * w;
+          }
         }
       }
     }
@@ -732,11 +785,12 @@ function actualizarMapasFlujo() {
     }
   }
 
-  // puertas abiertas: peso de infiltración por celda
+  // puertas abiertas: peso de infiltración por celda según la cortina
+  const cortina = cortinaFlujo();
   if (cfg.doorOpen) {
     for (const pu of geo.puertas) {
       const halfW = pu.ancho / 2;
-      const reachN = cfg.airCurtain ? 0.8 : 2.3;
+      const reachN = cortina === "aire" ? 0.8 : cortina === "pvc" ? 1.6 : 2.3;
       const reachT = halfW + 1.1;
       const c0 = Math.max(0, Math.floor((pu.mx - reachT - G.x0) / G.cell));
       const c1 = Math.min(G.cols - 1, Math.floor((pu.mx + reachT - G.x0) / G.cell));
@@ -751,17 +805,18 @@ function actualizarMapasFlujo() {
           const along = rx * pu.nx + ry * pu.ny;
           const lat = rx * pu.ux + ry * pu.uy;
           let inf = 0;
-          if (cfg.airCurtain) {
+          if (cortina === "aire") {
             if (along > -0.05 && along < 0.42 && Math.abs(lat) < halfW + 0.10) {
               inf = Math.exp(-along / 0.20);
             }
           } else {
-            // infiltración concentrada en el umbral y su penacho inmediato
-            const len = 1.15;
+            // sin cortina: penacho completo; con PVC entra un resto frenado (~0,35)
+            const len = cortina === "pvc" ? 1.30 : 1.15;
             if (along > -0.05 && along < len && Math.abs(lat) < halfW + 0.22 + along * 0.28) {
               const latAbs = Math.abs(lat);
               const wl = Math.exp(-Math.pow(Math.max(0, latAbs - halfW) / (0.22 + along * 0.24), 2));
-              inf = Math.exp(-Math.pow(along / 0.72, 1.5)) * wl;
+              const amp = cortina === "pvc" ? 0.35 : 1;
+              inf = amp * Math.exp(-Math.pow(along / 0.72, 1.5)) * wl;
             }
           }
           if (inf > G.door[i]) G.door[i] = inf;
@@ -781,10 +836,13 @@ function actualizarMapasFlujo() {
     if (G.pallet[i] >= 0) nPallet++;
     sumDoor += G.door[i];
   }
-  const baseTotal = nAct * 0.00052;
+  const infoCt = infoCortinaFlujo();
+  // la cortina de aire aporta el calor de su motor (~+5 % del calor base)
+  const motorExtra = cfg.doorOpen ? (infoCt.motor || 0) : 0;
+  const baseTotal = nAct * 0.00052 * (1 + motorExtra);
   // la carga fría aporta más calor cuando la pila es alta (más producto)
   const fracPallet = nPallet ? (bloq ? 0.55 : 0.30) * (0.50 + 0.50 * obstr) : 0;
-  const fracPuerta = cfg.doorOpen ? (cfg.airCurtain ? 0.10 : 0.85) : 0;
+  const fracPuerta = cfg.doorOpen ? infoCt.fraccion : 0;
   G.calorBase = 0.00052;
   G.calorBorde = nBorde ? (0.22 * baseTotal) / nBorde : 0;
   G.calorPallet = nPallet ? (fracPallet * baseTotal) / nPallet : 0;
@@ -873,7 +931,7 @@ function enAlgunPalletFlujo(x, y) {
 function crearParticulaFlujo(inicial) {
   const geo = flujo.geo, cfg = flujo.config;
   const pol = geo.g.puntos;
-  if (cfg.doorOpen && geo.puertas.length && Math.random() < (cfg.airCurtain ? 0.05 : 0.22)) {
+  if (cfg.doorOpen && geo.puertas.length && Math.random() < infoCortinaFlujo().probCaliente) {
     const pu = geo.puertas[Math.floor(Math.random() * geo.puertas.length)];
     const lat = (Math.random() - 0.5) * pu.ancho * 0.9;
     const x = pu.mx + pu.ux * lat + pu.nx * 0.05;
@@ -928,6 +986,16 @@ function calcularVistaFlujo() {
     oy: H / 2 - 8,
     cx: (g.bbox.minX + g.bbox.maxX) / 2,
     cy: (g.bbox.minY + g.bbox.maxY) / 2,
+  };
+  // proyección del corte vertical (vista lateral) a lo largo del eje mayor
+  const Hroom = flujo.geo.H || estado.alto || 2.10;
+  const spanL = Math.max(0.8, g.largo >= g.ancho ? g.largo : g.ancho);
+  const mLat = Math.min(64, Math.max(24, W * 0.05));
+  const mSup = Math.max(42, H * 0.09), mInf = Math.max(52, H * 0.11);
+  const escLat = Math.max(4, Math.min((W - 2 * mLat) / spanL, (H - mSup - mInf) / Hroom));
+  flujo.vistaLat = {
+    escala: escLat, ox: W / 2, oy: (mSup + (H - mInf)) / 2 + 4,
+    cx: spanL / 2, cz: Hroom / 2, span: spanL, H: Hroom,
   };
 }
 
@@ -1001,16 +1069,23 @@ function pasoParticulasFlujo() {
     p.life++;
     if (p.type === "hot") {
       const v = velEn(p.x, p.y);
-      if (cfg.airCurtain) {
+      const cortina = cortinaFlujo();
+      if (cortina === "aire") {
         p.vx = p.vx * 0.7 + v.vx * 0.3;
         p.vy = p.vy * 0.7 + v.vy * 0.3;
         p.life += 3.4;
+      } else if (cortina === "pvc") {
+        // las láminas frenan el penacho cálido: se queda en el umbral y se disipa
+        p.vx = p.vx * 0.55 + v.vx * 0.10;
+        p.vy = p.vy * 0.55 + v.vy * 0.10;
+        p.life += 2.1;
       } else {
         p.vx = p.vx * 0.86 + v.vx * 0.14;
         p.vy = p.vy * 0.86 + v.vy * 0.14;
       }
       p.x += p.vx * DT_PART; p.y += p.vy * DT_PART;
-      if (p.life > p.maxLife || !puntoDentroPoligono(p.x, p.y, pol) || (cfg.airCurtain && p.life > 46)) {
+      if (p.life > p.maxLife || !puntoDentroPoligono(p.x, p.y, pol) ||
+          (cortina === "aire" && p.life > 46) || (cortina === "pvc" && p.life > 60)) {
         ps[k] = crearParticulaFlujo(false);
         continue;
       }
@@ -1144,7 +1219,11 @@ function calcularMetricasFlujo() {
   if (carga.tapaTecho && !bloq) heur += 10;
   if (cfg.fanSpeed < 0.85) heur += 18;
   if (!geo.equipos.length) heur += 45;
-  if (cfg.doorOpen && !cfg.airCurtain) heur += 8;
+  if (cfg.doorOpen) {
+    const ct = cortinaFlujo();
+    if (ct === "ninguna") heur += 8;
+    else if (ct === "pvc") heur += 4;
+  }
   heur = clamp(heur, 0, 100);
 
   const m = flujo.metricas;
@@ -1717,7 +1796,8 @@ function dibujarPuertasFlujo(ctx, wallPx) {
     ctx.strokeStyle = "#0d1729"; ctx.lineWidth = wallPx + 1; ctx.lineCap = "butt";
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
     if (cfg.doorOpen) {
-      if (cfg.airCurtain) {
+      const cortina = cortinaFlujo();
+      if (cortina === "aire") {
         const o = aPantallaFlujo({ x: pu.mx + pu.nx * 0.12 - pu.ux * pu.ancho / 2, y: pu.my + pu.ny * 0.12 - pu.uy * pu.ancho / 2 });
         const e = aPantallaFlujo({ x: pu.mx + pu.nx * 0.12 + pu.ux * pu.ancho / 2, y: pu.my + pu.ny * 0.12 + pu.uy * pu.ancho / 2 });
         const gr = ctx.createLinearGradient(o.x, o.y, e.x, e.y);
@@ -1727,6 +1807,30 @@ function dibujarPuertasFlujo(ctx, wallPx) {
         ctx.strokeStyle = gr; ctx.lineWidth = Math.max(4, Math.min(9, esc * 0.16)); ctx.lineCap = "round";
         ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(e.x, e.y); ctx.stroke();
         ctx.lineCap = "butt";
+      } else if (cortina === "pvc") {
+        // cortina de PVC: banda de láminas flexibles en el umbral que frena el penacho
+        const o = aPantallaFlujo({ x: pu.mx + pu.nx * 0.14 - pu.ux * pu.ancho / 2, y: pu.my + pu.ny * 0.14 - pu.uy * pu.ancho / 2 });
+        const e = aPantallaFlujo({ x: pu.mx + pu.nx * 0.14 + pu.ux * pu.ancho / 2, y: pu.my + pu.ny * 0.14 + pu.uy * pu.ancho / 2 });
+        const gr = ctx.createLinearGradient(o.x, o.y, e.x, e.y);
+        gr.addColorStop(0, "rgba(196,181,253,0.22)");
+        gr.addColorStop(0.5, "rgba(196,181,253,0.88)");
+        gr.addColorStop(1, "rgba(196,181,253,0.22)");
+        ctx.strokeStyle = gr; ctx.lineWidth = Math.max(4, Math.min(8, esc * 0.15)); ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(e.x, e.y); ctx.stroke();
+        ctx.lineCap = "butt";
+        ctx.strokeStyle = "rgba(76,29,149,0.55)"; ctx.lineWidth = 1;
+        const nLam = 7;
+        for (let k = 1; k < nLam; k++) {
+          const f = k / nLam;
+          const bx = pu.mx + pu.ux * (f - 0.5) * pu.ancho;
+          const by = pu.my + pu.uy * (f - 0.5) * pu.ancho;
+          const p0 = aPantallaFlujo({ x: bx + pu.nx * 0.04, y: by + pu.ny * 0.04 });
+          const p1 = aPantallaFlujo({ x: bx + pu.nx * 0.26, y: by + pu.ny * 0.26 });
+          ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+        }
+        const m = aPantallaFlujo({ x: pu.mx, y: pu.my });
+        const m2 = aPantallaFlujo({ x: pu.mx + pu.nx * 0.42, y: pu.my + pu.ny * 0.42 });
+        dibujarFlechaFlujo(ctx, m.x, m.y, m2.x, m2.y, "rgba(251,146,60,0.55)", 1.6, 5);
       } else {
         ctx.strokeStyle = "rgba(251,146,60,0.92)"; ctx.lineWidth = Math.max(3.5, wallPx * 0.55);
         ctx.setLineDash([4, 4]);
@@ -1771,7 +1875,9 @@ function dibujarEtiquetasFlujo(ctx) {
     ctx.fillText(txt, lx, ly);
   }
 
-  // etiqueta de cada evaporador
+  // etiqueta de cada evaporador (evita solapes entre equipos contiguos)
+  const puestasEq = [];
+  ctx.font = "600 11px system-ui, sans-serif";
   for (const u of geo.equipos) {
     const eq = u.eq;
     const c = aPantallaFlujo({ x: u.x, y: u.z });
@@ -1781,14 +1887,29 @@ function dibujarEtiquetasFlujo(ctx) {
     const sep = Math.max(16, (eq.P / 2) * esc + 14);
     const dir = c.y > flujo.h * 0.42 ? -1 : 1;
     const txt = `E${(u.indice ?? 0) + 1} · ${eq.corto} · ${fmt(eq.qUnidad, 0)} m³/h`;
-    etiquetaFlujo(ctx, c.x, clamp(top.y + dir * sep, 16, flujo.h - 16), txt, "#c084fc");
+    const tw = ctx.measureText(txt).width, bw = tw + 16, bh = 20;
+    let ty = clamp(top.y + dir * sep, 16, flujo.h - 16);
+    for (let intento = 0; intento < 6; intento++) {
+      const choca = puestasEq.some((r) =>
+        Math.abs((ty - bh / 2) - r.by) < bh + 2 &&
+        Math.abs(c.x - (r.bx + r.bw / 2)) < (bw + r.bw) / 2 + 2);
+      if (!choca) break;
+      const n = Math.floor(intento / 2) + 1;
+      ty = clamp(ty + dir * (bh + 3) * n * (intento % 2 === 0 ? 1 : -1), 16, flujo.h - 16);
+    }
+    puestasEq.push(etiquetaFlujo(ctx, c.x, ty, txt, "#c084fc"));
   }
 
   // etiqueta de puertas
+  const cortinaEt = cortinaFlujo();
   geo.puertas.forEach((pu, k) => {
     const p = aPantallaFlujo({ x: pu.mx - pu.nx * 0.42, y: pu.my - pu.ny * 0.42 });
-    const estado = !cfg.doorOpen ? "cerrada" : (cfg.airCurtain ? "cortina" : "abierta");
-    const col = !cfg.doorOpen ? "#38bdf8" : (cfg.airCurtain ? "#34d399" : "#fb923c");
+    const estado = !cfg.doorOpen ? "cerrada"
+      : cortinaEt === "aire" ? "cortina de aire"
+      : cortinaEt === "pvc" ? "cortina PVC" : "abierta";
+    const col = !cfg.doorOpen ? "#38bdf8"
+      : cortinaEt === "aire" ? "#34d399"
+      : cortinaEt === "pvc" ? "#c4b5fd" : "#fb923c";
     etiquetaFlujo(ctx, p.x, p.y, `Puerta ${k + 1} · ${estado}`, col);
   });
 
@@ -1798,7 +1919,7 @@ function dibujarEtiquetasFlujo(ctx) {
   const pctCarga = Math.round(carga.pct * 100);
   let callout, col = "#38bdf8";
   if (!geo.equipos.length) {
-    callout = "⚠️ Sin evaporadores dentro de la planta: arrastra uno al interior en el minimapa";
+    callout = "⚠️ Sin evaporadores dentro de la planta: ajusta nº de equipos o separación en el cálculo";
     col = "#f59e0b";
   } else if (cfg.fanAngle > 15) {
     callout = "⚠️ Descarga inclinada: el chorro cae y retorna a la succión (cortocircuito)";
@@ -1897,6 +2018,497 @@ function dibujarEscalaAlturaFlujo(ctx) {
   ctx.restore();
 }
 
+/* ============================================================
+   VISTA LATERAL: corte vertical a lo largo del eje mayor del recinto
+   Muestra la altura real de la mercancía, el chorro frío a techo, el paso
+   de aire sobre la carga, el descenso por la pared opuesta y el retorno.
+   ============================================================ */
+function textoPieVistaFlujo() {
+  if (flujo.config.vista === "lateral") {
+    return "Vista lateral (corte vertical) · altura real de la mercancía y reparto del aire en altura: chorro frío a techo, paso sobre la carga, descenso y retorno · azul = frío · naranja = calor.";
+  }
+  return "Vista en planta a escala real · azul = frío (oscuro más frío) · naranja = calor · bloque = huella real, relleno = altura de carga.";
+}
+
+function datosLateralesFlujo() {
+  const geo = flujo.geo, g = geo.g, bb = g.bbox;
+  const axisX = g.largo >= g.ancho;
+  const minS = axisX ? bb.minX : bb.minY;
+  const span = Math.max(0.8, axisX ? g.largo : g.ancho);
+  return { axisX, minS, span, H: geo.H || estado.alto || 2.10 };
+}
+
+function sEnEjeFlujo(p, d) {
+  return (d.axisX ? p.x : p.y) - d.minS;
+}
+
+/** Datos proyectados al corte vertical: equipos, puertas, bandas de carga y perfil térmico. */
+function infoLateralFlujo(d) {
+  const geo = flujo.geo, g = geo.g;
+  const equipos = [];
+  for (const u of geo.equipos) {
+    const eq = u.eq;
+    const cs = Math.cos(u.yaw), sn = Math.sin(u.yaw);
+    const fx = Math.sin(u.yaw), fy = Math.cos(u.yaw);
+    const ext = d.axisX ? Math.abs(cs) * eq.L + Math.abs(sn) * eq.P : Math.abs(sn) * eq.L + Math.abs(cs) * eq.P;
+    const s = (d.axisX ? u.x : u.z) - d.minS;
+    const y0 = u.bottomY !== undefined ? u.bottomY : Math.max(0.05, d.H - 0.14 - eq.A);
+    const alto = eq.tipo === "tobera" ? eq.A * 0.55 : eq.A;
+    const esTecho = eq.tipo === "bajoperfil" || eq.tipo === "biflujo";
+    const dir = eq.tipo === "tobera" || eq.tipo === "piso" ? 0 : ((d.axisX ? fx : fy) >= 0 ? 1 : -1);
+    equipos.push({ s, dir, ext, y0, alto, u, eq, techo: esTecho });
+  }
+  const puertas = geo.puertas.map((pu) => ({
+    s: (d.axisX ? pu.mx : pu.my) - d.minS,
+    ancho: pu.ancho, abierta: flujo.config.doorOpen,
+  }));
+  // bandas de mercancía proyectadas sobre el eje y fusionadas
+  const crudas = [];
+  for (const p of flujo.pallets) {
+    const s0 = (d.axisX ? p.x : p.y) - d.minS;
+    const s1 = s0 + (d.axisX ? p.w : p.h);
+    if (s1 > s0) crudas.push({ s0: clamp(s0, 0, d.span), s1: clamp(s1, 0, d.span) });
+  }
+  crudas.sort((a, b) => a.s0 - b.s0);
+  const bandas = [];
+  for (const b of crudas) {
+    const ult = bandas[bandas.length - 1];
+    if (ult && b.s0 <= ult.s1 + 0.10) ult.s1 = Math.max(ult.s1, b.s1);
+    else bandas.push({ s0: b.s0, s1: b.s1 });
+  }
+  // perfil térmico del plano a lo largo del eje (media en el ancho)
+  const bb = g.bbox;
+  const N = 40, perfil = new Float32Array(N);
+  const midP = (d.axisX ? (bb.minY + bb.maxY) : (bb.minX + bb.maxX)) / 2;
+  const halfP = (d.axisX ? (bb.maxY - bb.minY) : (bb.maxX - bb.minX)) / 2;
+  for (let i = 0; i < N; i++) {
+    const s = ((i + 0.5) / N) * d.span + d.minS;
+    let suma = 0, cnt = 0;
+    for (const f of [0.3, 0.5, 0.7]) {
+      const x = d.axisX ? s : midP + (f - 0.5) * 2 * halfP;
+      const y = d.axisX ? midP + (f - 0.5) * 2 * halfP : s;
+      const t = tempEnPuntoFlujo(x, y);
+      if (t !== null) { suma += t; cnt++; }
+    }
+    perfil[i] = cnt ? suma / cnt : 0.25;
+  }
+  return { ...d, equipos, puertas, bandas, perfil, N };
+}
+
+/** Temperatura normalizada (0..1) del aire en el corte lateral (s, z). */
+function tempLateralEn(s, z, info) {
+  const carga = flujo.carga || calcularCargaFlujo();
+  const cfg = flujo.config;
+  const H = info.H, span = info.span;
+  const hn = clamp(z / H, 0, 1);
+  const i = clamp(Math.floor((s / span) * info.N), 0, info.N - 1);
+  const tPlan = info.perfil[i];
+  const techo = Math.exp(-Math.pow((H - z) / (0.14 * H + 0.14), 1.5));
+  // frío procedente de los evaporadores de techo
+  let dEq = span;
+  for (const e of info.equipos) dEq = Math.min(dEq, Math.abs(s - e.s));
+  const fanM = clamp(cfg.fanSpeed || 1, 0.4, 1.6);
+  const frio = Math.exp(-dEq / (0.55 * span + 0.9)) * techo * clamp(0.55 + 0.28 * fanM, 0, 1);
+  // descenso del chorro por la pared opuesta
+  let pared = 0;
+  for (const e of info.equipos) {
+    if (!e.dir) continue;
+    const ds = e.dir > 0 ? (span - s) : s;
+    pared = Math.max(pared, Math.exp(-Math.pow(ds / (0.10 * span + 0.25), 2)));
+  }
+  pared *= (1 - 0.78 * hn) * (carga.tapaTecho ? 0.22 : 1) * (0.45 + 0.55 * (1 - carga.obstr));
+  // aire cálido en el suelo y en el umbral de la puerta
+  const suelo = Math.exp(-z / (0.14 * H + 0.08));
+  let puertaCerca = 0;
+  for (const pu of info.puertas) {
+    puertaCerca = Math.max(puertaCerca, Math.exp(-Math.pow((s - pu.s) / (0.09 * span + 0.30), 2)));
+  }
+  const inf = infoCortinaFlujo();
+  const frac = cfg.doorOpen ? inf.fraccion : 0;
+  const motor = cfg.doorOpen ? inf.motor : 0;
+  const calPuerta = puertaCerca * Math.exp(-z / (0.50 * H + 0.25)) * (0.30 + 0.70 * frac) * (1 + motor * 3);
+  // zona de mercancía
+  let enCarga = false;
+  for (const b of info.bandas) if (s >= b.s0 && s <= b.s1) { enCarga = true; break; }
+  const sobreCarga = enCarga && z <= carga.h + 0.04;
+  const calCarga = sobreCarga ? 1 : (enCarga ? Math.exp(-(z - carga.h) / 0.22) : 0);
+  // mezcla vertical: capa alta más fría, suelo más cálido
+  let t = tPlan * 0.52 + 0.14;
+  t -= 0.42 * frio;
+  t -= 0.26 * pared;
+  t += 0.20 * suelo * (0.55 + 0.45 * (1 - frio));
+  t += 0.22 * calCarga * (0.45 + 0.55 * carga.obstr);
+  t += 0.40 * calPuerta;
+  t += 0.05 * (1 - hn) * (1 - pared);
+  if (carga.tapaTecho) {
+    if (z < carga.h) t += 0.10; else t -= 0.04;
+  }
+  return clamp(t, 0.03, 1);
+}
+
+function actualizarMapaLateral(info) {
+  const cols = 128, rows = Math.max(36, Math.round(128 * (info.H / info.span)));
+  if (!flujo.offLat) {
+    flujo.offLat = { canvas: document.createElement("canvas"), ctx: null, img: null, cols: 0, rows: 0 };
+  }
+  const O = flujo.offLat;
+  if (O.cols !== cols || O.rows !== rows) {
+    O.cols = cols; O.rows = rows;
+    O.canvas.width = cols; O.canvas.height = rows;
+    O.ctx = O.canvas.getContext("2d");
+    O.img = O.ctx.createImageData(cols, rows);
+  }
+  const data = O.img.data;
+  for (let r = 0; r < rows; r++) {
+    const z = (1 - (r + 0.5) / rows) * info.H;
+    for (let c = 0; c < cols; c++) {
+      const s = ((c + 0.5) / cols) * info.span;
+      const rgb = tempFlujoRGB(tempLateralEn(s, z, info));
+      const k = (r * cols + c) * 4;
+      data[k] = rgb[0]; data[k + 1] = rgb[1]; data[k + 2] = rgb[2]; data[k + 3] = 250;
+    }
+  }
+  O.ctx.putImageData(O.img, 0, 0);
+  return O.canvas;
+}
+
+function dibujarFlujoLateral(ctx, W, Hp) {
+  const geo = flujo.geo, cfg = flujo.config, cap = flujo.capas;
+  const carga = flujo.carga || calcularCargaFlujo();
+  if (!flujo.vistaLat) calcularVistaFlujo();
+  const v = flujo.vistaLat;
+  const info = infoLateralFlujo(datosLateralesFlujo());
+  const P = (s, z) => ({ x: v.ox + (s - v.cx) * v.escala, y: v.oy + (v.cz - z) * v.escala });
+  const H = info.H, span = info.span, esc = v.escala, t = flujo.t;
+  const fan = clamp(cfg.fanSpeed, 0.5, 1.6);
+  const tl = P(0, H), br = P(span, 0);
+  const x0 = tl.x, x1 = br.x, y0 = tl.y, y1 = br.y;
+  const rw = x1 - x0, rh = y1 - y0;
+
+  const textoCota = (txt, x, y, col, align) => {
+    ctx.font = "700 10px system-ui, sans-serif";
+    ctx.textAlign = align || "center"; ctx.textBaseline = "middle";
+    ctx.lineWidth = 3; ctx.strokeStyle = "rgba(7,13,27,0.92)";
+    ctx.strokeText(txt, x, y); ctx.fillStyle = col; ctx.fillText(txt, x, y);
+  };
+
+  // rejilla métrica de fondo
+  ctx.save();
+  ctx.strokeStyle = "rgba(148,163,184,0.07)"; ctx.lineWidth = 1;
+  const paso = esc >= 46 ? 0.5 : 1;
+  ctx.beginPath();
+  for (let s = 0; s <= span + 1e-6; s += paso) { const p = P(s, 0); ctx.moveTo(p.x, y0 - 16); ctx.lineTo(p.x, y1 + 10); }
+  for (let z = 0; z <= H + 1e-6; z += paso) { const p = P(0, z); ctx.moveTo(x0 - 12, p.y); ctx.lineTo(x1 + 12, p.y); }
+  ctx.stroke();
+  ctx.restore();
+
+  /* ---------- interior del recinto (recortado) ---------- */
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x0, y0, rw, rh); ctx.clip();
+  ctx.fillStyle = "#0b1424"; ctx.fillRect(x0, y0, rw, rh);
+  if (cap.heat) {
+    const mapa = actualizarMapaLateral(info);
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+    ctx.globalAlpha = 0.92;
+    ctx.drawImage(mapa, x0, y0, rw, rh);
+    ctx.globalAlpha = 1;
+  }
+
+  // chorro frío a ras de techo desde cada evaporador de techo
+  for (const e of info.equipos) {
+    if (!e.techo || !e.dir) continue;
+    const sFront = e.s + e.dir * (e.ext / 2 + 0.05);
+    const sEnd = e.dir > 0 ? span : 0;
+    let len = Math.abs(sEnd - sFront);
+    if (carga.tapaTecho) {
+      for (const b of info.bandas) {
+        if (e.dir > 0 && b.s0 > sFront) len = Math.min(len, b.s0 - sFront);
+        if (e.dir < 0 && b.s1 < sFront) len = Math.min(len, sFront - b.s1);
+      }
+    }
+    if (len < 0.12) continue;
+    const zc = H - Math.min(0.15, H * 0.065);
+    const zTop = Math.min(H - 0.02, zc + 0.13);
+    const zBot = Math.max(0.05, zc - 0.16);
+    const p0 = P(sFront, zTop), p1 = P(sFront, zBot);
+    const p2 = P(sFront + e.dir * len, zBot), p3 = P(sFront + e.dir * len, zTop);
+    const c0 = P(sFront, zc), c1 = P(sFront + e.dir * len, zc);
+    const gr = ctx.createLinearGradient(c0.x, c0.y, c1.x, c1.y);
+    gr.addColorStop(0, "rgba(8,26,88,0.72)");
+    gr.addColorStop(0.35, "rgba(24,80,202,0.40)");
+    gr.addColorStop(1, "rgba(96,170,246,0.06)");
+    ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p3.x, p3.y); ctx.lineTo(p2.x, p2.y); ctx.lineTo(p1.x, p1.y); ctx.closePath();
+    ctx.fillStyle = gr; ctx.fill();
+    // flechas de dirección del chorro
+    if (cap.arrows) {
+      const nA = Math.max(1, Math.round(len / 1.15));
+      for (let k = 0; k < nA; k++) {
+        const f0 = (k + 0.15) / nA, f1 = (k + 0.70) / nA;
+        const a = P(sFront + e.dir * len * f0, zc), b = P(sFront + e.dir * len * f1, zc);
+        const cc = colorFlujoRGB(0.10 + 0.22 * f0);
+        dibujarFlechaFlujo(ctx, a.x, a.y, b.x, b.y, `rgba(${cc[0]},${cc[1]},${cc[2]},0.92)`, 1.6, 6);
+      }
+    }
+    // pulsos animados de aire frío viajando por el techo
+    if (cap.particles || cap.stream) {
+      const nP = Math.max(2, Math.round(len * 2.2));
+      for (let k = 0; k < nP; k++) {
+        const u = ((t * 0.5 * fan + k / nP) % 1 + 1) % 1;
+        const pos = P(sFront + e.dir * len * u, zc);
+        const r = Math.max(2, (0.05 + 0.11 * u) * esc);
+        const cc = colorFlujoRGB(u * 0.38);
+        const gg = ctx.createRadialGradient(pos.x, pos.y, 0, pos.x, pos.y, r);
+        gg.addColorStop(0, `rgba(${cc[0]},${cc[1]},${cc[2]},${0.6 * (1 - u * 0.7)})`);
+        gg.addColorStop(1, `rgba(${cc[0]},${cc[1]},${cc[2]},0)`);
+        ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    if (cap.arrows && !carga.tapaTecho) {
+      // descenso del aire frío por la pared opuesta
+      const sWall = e.dir > 0 ? span - 0.10 : 0.10;
+      [[0.93, 0.68], [0.66, 0.42], [0.40, 0.14]].forEach(([za, zb], idx) => {
+        const a = P(sWall - e.dir * 0.02, H * za), b = P(sWall - e.dir * 0.02, H * zb);
+        dibujarFlechaFlujo(ctx, a.x, a.y, b.x, b.y, `rgba(96,170,246,${0.85 - idx * 0.2})`, 1.5, 5.5);
+      });
+      // retorno cálido por el suelo hacia el evaporador
+      const nR = 4;
+      for (let k = 0; k < nR; k++) {
+        const fa = (k + 0.15) / nR, fb = (k + 0.65) / nR;
+        const s0r = sWall - e.dir * len * fa * 0.86;
+        const s1r = sWall - e.dir * len * fb * 0.86;
+        const a = P(s0r, 0.16), b = P(s1r, 0.16);
+        const cc = colorFlujoRGB(0.62);
+        dibujarFlechaFlujo(ctx, a.x, a.y, b.x, b.y, `rgba(${cc[0]},${cc[1]},${cc[2]},0.72)`, 1.3, 5);
+      }
+    } else if (cap.arrows && carga.tapaTecho) {
+      // chorro bloqueado: se frena contra la carga que tapa el techo
+      const sBlock = sFront + e.dir * len;
+      const a = P(sBlock, H - 0.10), b = P(sBlock, Math.max(0.1, Math.min(H - 0.04, carga.h + 0.35)));
+      dibujarFlechaFlujo(ctx, a.x, a.y, b.x, b.y, "rgba(251,191,36,0.92)", 1.6, 6);
+    }
+  }
+
+  // mercancía: silueta de los bloques proyectados con su altura real
+  if (cap.pallets) {
+    let etiqPuesta = false;
+    for (const b of info.bandas) {
+      const a = P(b.s0, 0), c = P(b.s1, carga.h);
+      const bw = c.x - a.x, bh = a.y - c.y;
+      if (bw < 2 || bh < 1) continue;
+      ctx.fillStyle = carga.tapaTecho ? "rgba(120,53,15,0.72)" : "rgba(30,41,59,0.86)";
+      ctx.fillRect(a.x, c.y, bw, bh);
+      const nv = Math.min(carga.cantidad || 1, 14);
+      const grL = ctx.createLinearGradient(0, c.y, 0, a.y);
+      grL.addColorStop(0, "rgba(251,191,36,0.34)");
+      grL.addColorStop(1, "rgba(245,158,11,0.10)");
+      ctx.fillStyle = grL; ctx.fillRect(a.x + 1.5, c.y + 1.5, Math.max(0, bw - 3), Math.max(0, bh - 3));
+      if (nv >= 2 && bh >= 10) {
+        ctx.strokeStyle = "rgba(251,191,36,0.42)"; ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        for (let k = 1; k < nv; k++) {
+          const ly = a.y - (bh * k) / nv;
+          if (ly > c.y + 2) { ctx.moveTo(a.x + 3, ly); ctx.lineTo(a.x + bw - 3, ly); }
+        }
+        ctx.stroke();
+      }
+      ctx.strokeStyle = carga.tapaTecho ? "#f59e0b" : "#fbbf24";
+      ctx.lineWidth = carga.tapaTecho ? 1.8 : 1.3;
+      ctx.strokeRect(a.x + 0.5, c.y + 0.5, bw - 1, bh - 1);
+      if (!etiqPuesta && bw >= 60 && bh >= 20) {
+        etiqPuesta = true;
+        const tx = a.x + bw / 2, ty = c.y + bh / 2;
+        textoCota(`Mercancía ${fmt(carga.h, 2)} m`, tx, ty, "#fde68a");
+      }
+    }
+  }
+
+  // partículas de aire proyectadas al corte
+  if (cap.particles) {
+    for (const p of flujo.particles) {
+      const s = clamp(sEnEjeFlujo(p, info), 0, span);
+      const tp = clamp(p.t === undefined ? (p.type === "hot" ? 0.9 : 0.14) : p.t, 0, 1);
+      const z = p.type === "hot"
+        ? clamp(H * (0.30 + 0.18 * Math.sin(p.life * 0.11 + p.x * 3)), 0.05, H - 0.05)
+        : clamp(H * (0.92 - 0.66 * tp), 0.06, H - 0.06);
+      const pt = P(s, z);
+      const cc = colorFlujoRGB(tp);
+      if (p.trail && p.trail.length >= 2) {
+        ctx.beginPath();
+        let first = true;
+        for (let k = 0; k < p.trail.length; k += 2) {
+          const q = p.trail[k];
+          const qs = clamp(sEnEjeFlujo(q, info), 0, span);
+          const sp = P(qs, z);
+          if (first) { ctx.moveTo(sp.x, sp.y); first = false; } else ctx.lineTo(sp.x, sp.y);
+        }
+        ctx.strokeStyle = `rgba(${cc[0]},${cc[1]},${cc[2]},${p.type === "hot" ? 0.42 : 0.34})`;
+        ctx.lineWidth = p.type === "hot" ? 2 : 1.6; ctx.lineCap = "round"; ctx.stroke(); ctx.lineCap = "butt";
+      }
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, p.type === "hot" ? 2.4 : 2.1, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(${cc[0]},${cc[1]},${cc[2]},0.95)`; ctx.fill();
+    }
+  }
+  ctx.restore(); // fin del recorte interior
+
+  /* ---------- muros, techo y suelo del corte ---------- */
+  ctx.save();
+  ctx.lineJoin = "miter";
+  ctx.strokeStyle = "#0f1a2e"; ctx.lineWidth = clamp(esc * 0.16, 5, 10);
+  ctx.strokeRect(x0, y0, rw, rh);
+  ctx.strokeStyle = "#33445f"; ctx.lineWidth = 2;
+  ctx.strokeRect(x0, y0, rw, rh);
+  ctx.strokeStyle = "#475569"; ctx.lineWidth = Math.max(3, esc * 0.06);
+  ctx.beginPath(); ctx.moveTo(x0, y1); ctx.lineTo(x1, y1); ctx.stroke();
+  ctx.restore();
+
+  /* ---------- puertas proyectadas en el corte ---------- */
+  for (let k = 0; k < info.puertas.length; k++) {
+    const pu = info.puertas[k];
+    const pH = Math.min(2.05, H * 0.86);
+    const a = P(pu.s - pu.ancho / 2, pH), b = P(pu.s + pu.ancho / 2, 0);
+    const bw = Math.max(9, b.x - a.x), bh = Math.max(9, b.y - a.y);
+    ctx.save();
+    ctx.fillStyle = pu.abierta ? "rgba(251,146,60,0.12)" : "rgba(56,189,248,0.10)";
+    ctx.fillRect(a.x, a.y, bw, bh);
+    ctx.strokeStyle = pu.abierta ? "rgba(251,146,60,0.95)" : "#38bdf8";
+    ctx.lineWidth = 2; ctx.setLineDash(pu.abierta ? [5, 4] : []); ctx.strokeRect(a.x, a.y, bw, bh);
+    ctx.setLineDash([]);
+    if (pu.abierta) {
+      const ct = cortinaFlujo();
+      if (ct === "aire") {
+        // cortina de aire: lámina horizontal en la parte alta del hueco
+        const yA = a.y + bh * 0.30;
+        const grC = ctx.createLinearGradient(a.x, yA, b.x, yA);
+        grC.addColorStop(0, "rgba(52,211,153,0.22)"); grC.addColorStop(0.5, "rgba(52,211,153,0.92)"); grC.addColorStop(1, "rgba(52,211,153,0.22)");
+        ctx.strokeStyle = grC; ctx.lineWidth = Math.max(4, Math.min(8, esc * 0.14)); ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(a.x + 3, yA); ctx.lineTo(b.x - 3, yA); ctx.stroke(); ctx.lineCap = "butt";
+        const f = (t * 1.6) % 1;
+        const fx = a.x + 4 + (bw - 8) * (f < 0.5 ? f * 2 : 2 - f * 2);
+        dibujarFlechaFlujo(ctx, fx - 8, yA, fx + 8, yA, "rgba(167,243,208,0.95)", 1.4, 5);
+        textoCota("Cortina de aire", (a.x + b.x) / 2, a.y - 9, "#34d399");
+      } else if (ct === "pvc") {
+        // láminas de PVC colgando del dintel
+        const nL = Math.max(3, Math.round(bw / 9));
+        ctx.strokeStyle = "rgba(196,181,253,0.9)"; ctx.lineWidth = Math.max(1.4, Math.min(3, bw / (nL * 2.6)));
+        for (let i = 0; i < nL; i++) {
+          const lx = a.x + (bw * (i + 0.5)) / nL;
+          const largo = bh * (0.88 + 0.07 * Math.sin(t * 2.2 + i));
+          ctx.beginPath(); ctx.moveTo(lx, a.y + 2);
+          ctx.lineTo(lx + Math.sin(t * 1.7 + i) * 1.2, a.y + 2 + largo); ctx.stroke();
+        }
+        ctx.strokeStyle = "rgba(196,181,253,0.9)"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, a.y); ctx.stroke();
+        textoCota("Cortina PVC", (a.x + b.x) / 2, a.y - 9, "#c4b5fd");
+      } else {
+        // infiltración: flecha cálida entrando por el umbral
+        const fa = (t * 1.3) % 1;
+        const mx = (a.x + b.x) / 2, my = a.y + bh * (0.35 + 0.3 * fa);
+        dibujarFlechaFlujo(ctx, mx - 10, my, mx + 12, my, "rgba(251,146,60,0.9)", 1.8, 6);
+        textoCota("Sin cortina", (a.x + b.x) / 2, a.y - 9, "#fb923c");
+      }
+    }
+    if (cap.labels) textoCota(`Puerta ${k + 1}`, (a.x + b.x) / 2, b.y - 10, pu.abierta ? "#fdba74" : "#7dd3fc");
+    ctx.restore();
+  }
+
+  /* ---------- evaporadores en el corte ---------- */
+  const puestasLat = [];
+  ctx.font = "600 11px system-ui, sans-serif";
+  for (const e of info.equipos) {
+    const eq = e.eq;
+    const a = P(e.s - e.ext / 2, e.y0 + e.alto);
+    const b = P(e.s + e.ext / 2, e.y0);
+    const bw = Math.max(6, b.x - a.x), bh = Math.max(5, b.y - a.y);
+    rectRedondeadoFlujo(ctx, a.x, a.y, bw, bh, 4);
+    ctx.fillStyle = "rgba(30,41,59,0.96)"; ctx.fill();
+    ctx.strokeStyle = "#c084fc"; ctx.lineWidth = 1.6; ctx.stroke();
+    const rFan = clamp((eq.D / 2) * esc, 2.5, Math.min(bh * 0.42, bw / (eq.nFans * 2.4)));
+    for (let j = 0; j < eq.nFans; j++) {
+      const fx = a.x + (bw * (j + 0.5)) / eq.nFans;
+      const fy = a.y + bh * 0.5;
+      ctx.beginPath(); ctx.arc(fx, fy, rFan, 0, Math.PI * 2);
+      ctx.fillStyle = "#0b1120"; ctx.fill();
+      ctx.strokeStyle = "#7dd3fc"; ctx.lineWidth = 1.2; ctx.stroke();
+      const a0 = t * 12 * fan * (((j + (e.u.indice || 0)) % 2) ? -1 : 1);
+      ctx.beginPath();
+      for (let k = 0; k < 4; k++) {
+        const ang = a0 + (k * Math.PI) / 2;
+        ctx.moveTo(fx, fy);
+        ctx.lineTo(fx + Math.cos(ang) * rFan * 0.82, fy + Math.sin(ang) * rFan * 0.82);
+      }
+      ctx.stroke();
+    }
+    if (cap.labels) {
+      const txt = `E${(e.u.indice ?? 0) + 1} · ${eq.corto} · ${eq.nFans} vent.`;
+      const tw = ctx.measureText(txt).width + 16, bh = 20;
+      const lx = clamp(a.x + bw / 2, 80, W - 80);
+      let ly = Math.max(18, a.y - 14);
+      for (let intento = 0; intento < 5; intento++) {
+        const choca = puestasLat.some((r) =>
+          Math.abs(ly - r.y) < bh + 2 &&
+          Math.abs(lx - r.x) < (tw + r.w) / 2 + 2);
+        if (!choca) break;
+        ly = Math.max(14, ly - (bh + 3));
+      }
+      puestasLat.push({ x: lx, y: ly, w: tw });
+      etiquetaFlujo(ctx, lx, ly, txt, "#c084fc");
+    }
+  }
+
+  /* ---------- cotas de altura: carga y paso libre ---------- */
+  const sDim = span * 0.955;
+  const dF = P(sDim, 0), dL = P(sDim, Math.max(0, carga.h)), dT = P(sDim, H);
+  ctx.save();
+  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = "#fbbf24";
+  ctx.beginPath(); ctx.moveTo(dF.x, dF.y); ctx.lineTo(dL.x, dL.y); ctx.stroke();
+  [dF, dL, dT].forEach((p) => { ctx.beginPath(); ctx.moveTo(p.x - 4, p.y); ctx.lineTo(p.x + 4, p.y); ctx.stroke(); });
+  textoCota(`Carga ${fmt(carga.h, 2)} m`, dL.x - 7, (dF.y + dL.y) / 2, "#fbbf24", "right");
+  const pasoLibre = Math.max(0, H - carga.h);
+  if (pasoLibre > 0.10) {
+    ctx.strokeStyle = "#7dd3fc";
+    ctx.beginPath(); ctx.moveTo(dL.x, dL.y); ctx.lineTo(dT.x, dT.y); ctx.stroke();
+    textoCota(`Paso ${fmt(pasoLibre, 2)} m`, dT.x - 7, (dL.y + dT.y) / 2, "#7dd3fc", "right");
+  } else {
+    textoCota("Tapa el techo", dT.x - 7, dT.y + 14, "#fbbf24", "right");
+  }
+  ctx.restore();
+
+  // cota de altura total y escala
+  etiquetaFlujo(ctx, x0 + 54, y0 - 16, `H ${fmt(H, 2)} m`, "#7dd3fc");
+  {
+    const m = esc >= 36 ? 2 : 1;
+    const len = m * esc, bx = 14, by = Math.min(y1 + 24, Hp - 108);
+    ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(bx, by); ctx.lineTo(bx + len, by);
+    ctx.moveTo(bx, by - 4); ctx.lineTo(bx, by + 4);
+    ctx.moveTo(bx + len, by - 4); ctx.lineTo(bx + len, by + 4);
+    ctx.stroke();
+    ctx.fillStyle = "#cbd5e1"; ctx.font = "10px system-ui, sans-serif";
+    ctx.textAlign = "left"; ctx.textBaseline = "bottom";
+    ctx.fillText(`${m} m`, bx, by - 6);
+  }
+
+  /* ---------- llamada inferior ---------- */
+  const pctCarga = Math.round(clamp(carga.pct, 0, 1) * 100);
+  let callout, colC = "#38bdf8";
+  if (!geo.equipos.length) {
+    callout = "⚠️ Sin evaporadores dentro del recinto: ajusta nº de equipos o separación";
+    colC = "#f59e0b";
+  } else if (carga.tapaTecho) {
+    callout = `Mercancía hasta el techo (${fmt(carga.h, 2)} m · ${pctCarga} % H): el chorro no barre la carga y el retorno se cortocircuita`;
+    colC = "#fbbf24";
+  } else if (carga.h > 0.05) {
+    callout = `Mercancía ${fmt(carga.h, 2)} m (${pctCarga} % H) · paso libre ${fmt(pasoLibre, 2)} m · chorro a techo, descenso y retorno`;
+    colC = "#7dd3fc";
+  } else {
+    callout = "Sin mercancía: el chorro frío recorre el techo, desciende por la pared opuesta y retorna por el suelo";
+    colC = "#7dd3fc";
+  }
+  etiquetaFlujo(ctx, W / 2, Hp - 92, callout, colC);
+}
+
 function dibujarFlujo() {
   const ctx = flujo.ctx, W = flujo.w, H = flujo.h;
   if (!ctx || !W || !H) return;
@@ -1911,6 +2523,10 @@ function dibujarFlujo() {
     ctx.fillStyle = "#94a3b8"; ctx.font = "13px system-ui, sans-serif";
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText("Pulsa «Ajustar a la planta actual» para iniciar la simulación", W / 2, H / 2);
+    return;
+  }
+  if (flujo.config.vista === "lateral") {
+    dibujarFlujoLateral(ctx, W, H);
     return;
   }
   const cap = flujo.capas, esc = flujo.vista.escala;
@@ -2007,20 +2623,22 @@ function actualizarHUD() {
       texto = flujo.avisoAjuste;
       tipo = "ok";
     } else if (!geo.equipos.length) {
-      texto = "Alerta: no hay evaporadores dentro de la planta; arrastra al menos uno al interior en el minimapa.";
+      texto = "Alerta: no hay evaporadores dentro de la planta; ajusta el nº de equipos o la separación en el cálculo térmico.";
       tipo = "bad";
     } else {
+      const ct = cortinaFlujo();
       const malos = [], buenos = [];
       if (carga.tapaTecho) malos.push(`carga hasta el techo (${fmt(carga.h, 2)} m = ${pctCarga} % H)`);
       else if (cfg.palletsMode === "bloqueados") malos.push("pasillos estrechos por carga bloqueada");
       if (cfg.fanAngle > 15) malos.push("cortocircuito por descarga inclinada");
-      if (cfg.doorOpen && !cfg.airCurtain) malos.push("infiltración por puerta abierta sin cortina");
+      if (cfg.doorOpen && ct === "ninguna") malos.push("infiltración por puerta abierta sin cortina");
       if (cfg.fanSpeed < 0.85) malos.push("baja velocidad del ventilador");
-      if (cfg.doorOpen && cfg.airCurtain) buenos.push("cortina de aire activa");
+      if (cfg.doorOpen && ct === "aire") buenos.push("cortina de aire activa");
+      if (cfg.doorOpen && ct === "pvc") buenos.push("cortina de PVC frenando la infiltración");
       if (cfg.palletsMode === "espaciados" && cfg.fanAngle <= 8 && !carga.tapaTecho) buenos.push("efecto Coanda con pasillos libres");
       if (cfg.fanSpeed > 1.15) buenos.push("ventilador a alta velocidad");
       if (malos.length) {
-        const grave = carga.tapaTecho || cfg.fanAngle > 15 || (cfg.doorOpen && !cfg.airCurtain);
+        const grave = carga.tapaTecho || cfg.fanAngle > 15 || (cfg.doorOpen && ct === "ninguna");
         tipo = grave ? "bad" : "warn";
         texto = (grave ? "Alerta: " : "Atención: ") + malos.join(", ") + ".";
       } else {
@@ -2031,6 +2649,11 @@ function actualizarHUD() {
     }
     if (alertEl.textContent !== texto) alertEl.textContent = texto;
     alertEl.className = `flujo-alert ${tipo}`;
+  }
+  const hintCt = document.getElementById("flCurtainHint");
+  if (hintCt) {
+    const txtCt = textoCortinaFlujo();
+    if (hintCt.textContent !== txtCt) hintCt.textContent = txtCt;
   }
 
   // diagnóstico razonado
@@ -2052,8 +2675,10 @@ function actualizarHUD() {
     if (carga.tapaTecho) add("bad", `Carga hasta el techo (${carga.cantidad} × ${carga.tipo.corto} = ${fmt(carga.h, 2)} m, ${pctCarga} % de H, ${flujo.pallets.length} bloques): obstruye el barrido y genera zonas muertas (${m.zonasMuertas}% del área).`);
     else if (cfg.palletsMode === "bloqueados") add("warn", `Carga al ${pctCarga} % de H (${fmt(carga.h, 2)} m, ${flujo.pallets.length} bloques) en disposición bloqueada: el aire pasa por encima, pero los pasillos estrechos limitan el retorno.`);
     else add("ok", `Carga al ${pctCarga} % de H (${fmt(carga.h, 2)} m, ${flujo.pallets.length} bloques) con pasillos libres: el aire rodea los bloques y barre por encima.`);
+    const ctDiag = cortinaFlujo();
     if (!cfg.doorOpen) add("ok", "Puertas cerradas: sin infiltración por la puerta.");
-    else if (cfg.airCurtain) add("ok", "Cortina de aire activa: contiene la infiltración en el umbral.");
+    else if (ctDiag === "aire") add("ok", "Cortina de aire activa: contiene ~90 % de la infiltración en el umbral, con ~+5 % de calor de motor.");
+    else if (ctDiag === "pvc") add("warn", "Cortina de PVC: frena el penacho cálido y corta ~60–65 % de la infiltración, sin consumo; deja pasar un resto.");
     else add("bad", "Puerta abierta sin cortina: entra aire caliente y húmedo por el umbral.");
     if (cfg.fanSpeed < 0.85) add("warn", "Ventilador a baja velocidad: menor alcance y peor mezcla.");
     else if (cfg.fanSpeed > 1.15) add("ok", "Ventilador a alta velocidad: mayor alcance del chorro y mezcla.");
@@ -2141,7 +2766,7 @@ function actualizarDetalleFlujo() {
       fila("Medidas por equipo", eqTxt),
       fila("Caudal de diseño", `${fmt(geo.caudal, 0)} m³/h`),
       fila("Puertas de la planta", puTxt),
-      fila("Puertas (simulación)", !cfg.doorOpen ? "cerradas" : cfg.airCurtain ? "abiertas + cortina de aire" : "abiertas sin cortina"),
+      fila("Puertas (simulación)", !cfg.doorOpen ? "cerradas" : textoEstadoPuertaFlujo()),
       fila("Carga apilada", `${carga.tipo.nombre} × ${carga.cantidad}`),
       fila("Altura de carga", `${fmt(carga.h, 2)} m · ${pctCarga} % de H${carga.excede ? " · se limita a H" : carga.tapaTecho ? " · tapa el techo" : " · paso superior libre"}`),
       fila("Bloques en planta", `${flujo.pallets.length} · ${cfg.palletsMode === "bloqueados" ? "pasillos estrechos" : "pasillos libres"} · huella ${carga.tipo.detalle}`),
@@ -2312,15 +2937,28 @@ function initFlujo() {
     marcarBotonesFlujo(["flDoorOpen", "flDoorClosed"], "flDoorClosed");
     aplicarEscenarioFlujo(false, 70);
   });
-  click("flCurtainOn", () => {
-    flujo.config.airCurtain = true;
-    marcarBotonesFlujo(["flCurtainOn", "flCurtainOff"], "flCurtainOn");
-    aplicarEscenarioFlujo(false, 70);
+  const cortinas = { flCurtainNone: "ninguna", flCurtainAir: "aire", flCurtainPvc: "pvc" };
+  Object.keys(cortinas).forEach((id) => {
+    click(id, () => {
+      flujo.config.curtain = cortinas[id];
+      marcarBotonesFlujo(Object.keys(cortinas), id);
+      const hint = document.getElementById("flCurtainHint");
+      if (hint) hint.textContent = textoCortinaFlujo(flujo.config.curtain);
+      aplicarEscenarioFlujo(false, 70);
+    });
   });
-  click("flCurtainOff", () => {
-    flujo.config.airCurtain = false;
-    marcarBotonesFlujo(["flCurtainOn", "flCurtainOff"], "flCurtainOff");
-    aplicarEscenarioFlujo(false, 70);
+
+  const vistas = { flVistaPlanta: "planta", flVistaLateral: "lateral" };
+  Object.keys(vistas).forEach((id) => {
+    click(id, () => {
+      if (flujo.config.vista === vistas[id]) return;
+      flujo.config.vista = vistas[id];
+      marcarBotonesFlujo(Object.keys(vistas), id);
+      calcularVistaFlujo();
+      const foot = document.getElementById("flujoFoot");
+      if (foot) foot.textContent = textoPieVistaFlujo();
+      if (flujo.visible) { dibujarFlujo(); actualizarHUD(); }
+    });
   });
   const fans = { flFanLow: [0.6, "60 %"], flFanMed: [1.0, "100 %"], flFanHigh: [1.45, "145 %"] };
   Object.keys(fans).forEach((id) => {
@@ -2416,8 +3054,15 @@ function initFlujo() {
 
   marcarBotonesFlujo(["flPalletsEsp", "flPalletsBloq"], "flPalletsBloq");
   marcarBotonesFlujo(["flDoorOpen", "flDoorClosed"], "flDoorOpen");
-  marcarBotonesFlujo(["flCurtainOn", "flCurtainOff"], "flCurtainOff");
+  marcarBotonesFlujo(Object.keys(cortinas), "flCurtainNone");
+  marcarBotonesFlujo(Object.keys(vistas), "flVistaPlanta");
   marcarBotonesFlujo(["flFanLow", "flFanMed", "flFanHigh"], "flFanMed");
+  {
+    const hint = document.getElementById("flCurtainHint");
+    if (hint) hint.textContent = textoCortinaFlujo();
+    const foot = document.getElementById("flujoFoot");
+    if (foot) foot.textContent = textoPieVistaFlujo();
+  }
   if (selTipo) selTipo.value = flujo.config.cargaTipo;
   if (inpCant) inpCant.value = flujo.config.cargaCantidad;
   actualizarControlesCargaFlujo();

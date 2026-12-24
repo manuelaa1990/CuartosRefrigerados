@@ -1,6 +1,6 @@
 /* ============================================================
    escena3d.js — visor Three.js
-   El dibujo del minimapa usa Y hacia abajo; el 3D usa Z = Y,
+   La planta usa Y hacia abajo; el 3D usa Z = Y,
    por eso el Shape se construye con (x, -y) y se rota -90° en X.
    ============================================================ */
 
@@ -8,6 +8,7 @@ let scene, camera, renderer, controls;
 let cuartoGroup = null;
 let autoRotate = false;
 let vistaEncuadrada = 0;
+let ultimoTick3D = 0;
 
 function init3D() {
   const container = document.getElementById("canvas3d");
@@ -69,14 +70,21 @@ function onResize() {
       renderer.setSize(w, h);
     }
   }
-  if (typeof ajustarCanvas === "function" && mini.canvas) {
-    ajustarCanvas();
-    dibujarMinimapa(geometriaTermica(), false);
-  }
 }
 
 function animate() {
   requestAnimationFrame(animate);
+  const ahora = performance.now();
+  const dt = Math.min(0.05, Math.max(0, (ahora - ultimoTick3D) / 1000));
+  ultimoTick3D = ahora;
+  if (cuartoGroup && dt > 0) {
+    cuartoGroup.traverse((obj) => {
+      if (obj.userData && obj.userData.rotor) {
+        const vel = typeof flujo !== "undefined" && flujo.visible ? 0.55 + 0.35 * (flujo.config.fanSpeed || 1) : 1;
+        obj.rotation.z -= (obj.userData.vel || 5) * vel * dt;
+      }
+    });
+  }
   if (controls) controls.update();
   if (renderer && scene && camera) renderer.render(scene, camera);
 }
@@ -109,7 +117,7 @@ function construirCuarto(g, H) {
   const pts = g.puntos.map((p) => ({ x: p.x - cx, y: p.y - cy }));
 
   // Tres.js: Shape en XY → rotación -90° en X lleva (x, s) a (x, 0, -s).
-  // Usamos s = -y para que el mundo quede en (x, 0, y), igual que el minimapa.
+  // Usamos s = -y para que el mundo quede en (x, 0, y), igual que la planta 2D.
   const shapePts = pts.map((p) => ({ x: p.x, y: -p.y }));
   let a2 = 0;
   for (let i = 0; i < shapePts.length; i++) {
@@ -142,6 +150,7 @@ function construirCuarto(g, H) {
 
   agregarAristas(pts, H);
   agregarPuertas(pts, H);
+  if (estado.recinto.tipo === "reefer") agregarEquipoReefer(pts, H);
   agregarDifusores(pts, H);
   cuartoGroup.add(crearParticulas(pts, H));
   agregarEtiquetas(pts, H, g);
@@ -195,13 +204,50 @@ function agregarPuertas(pts, H) {
     const off = clamp(pu.pos || 0, -(len / 2 - 0.35), len / 2 - 0.35);
     const px = (a.x + b.x) / 2 + ux * off;
     const pz = (a.y + b.y) / 2 + uy * off;
-    const w = Math.min(1.1, len * 0.4);
+    const w = estado.recinto.tipo === "aislado" ? Math.min(1.1, len * 0.4) : 0.90;
 
     const puerta = new THREE.Mesh(new THREE.BoxGeometry(w, pH, 0.08), mat);
     puerta.position.set(px, pH / 2, pz);
     puerta.rotation.y = Math.atan2(-dy, dx); // ancho local X → dirección (dx, dy) en el plano XZ
     cuartoGroup.add(puerta);
   });
+}
+
+/* ---------- equipo frigorífico del contáiner reefer (testero delantero) ---------- */
+function agregarEquipoReefer(pts, H) {
+  let maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  pts.forEach((p) => {
+    maxX = Math.max(maxX, p.x);
+    minY = Math.min(minY, p.y);
+    maxY = Math.max(maxY, p.y);
+  });
+  const ancho = clamp((maxY - minY) * 0.62, 0.9, 1.8);
+  const alto = clamp(H * 0.56, 0.9, 1.6);
+  const G = new THREE.Group();
+  const chapa = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.5, roughness: 0.45 });
+  const tapa = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.35, roughness: 0.55 });
+  const rejilla = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.7, roughness: 0.35 });
+  const cuerpo = new THREE.Mesh(new THREE.BoxGeometry(0.34, alto, ancho), chapa);
+  cuerpo.position.set(maxX + 0.19, 0.42 + alto / 2, 0);
+  G.add(cuerpo);
+  const marco = new THREE.Mesh(new THREE.BoxGeometry(0.03, alto * 0.86, ancho * 0.88), tapa);
+  marco.position.set(maxX + 0.37, 0.42 + alto / 2, 0);
+  G.add(marco);
+  for (let k = 0; k < 5; k++) {
+    const lamina = new THREE.Mesh(new THREE.BoxGeometry(0.025, alto * 0.7, ancho * 0.80), rejilla);
+    lamina.position.set(maxX + 0.39, 0.42 + alto / 2, -ancho * 0.36 + (ancho * 0.72 * k) / 4);
+    lamina.scale.z = 0.12;
+    G.add(lamina);
+  }
+  const ventilador = new THREE.Mesh(new THREE.CylinderGeometry(alto * 0.24, alto * 0.24, 0.05, 24), tapa);
+  ventilador.rotation.z = Math.PI / 2;
+  ventilador.position.set(maxX + 0.39, 0.42 + alto * 0.66, 0);
+  G.add(ventilador);
+  const aro = new THREE.Mesh(new THREE.TorusGeometry(alto * 0.24, 0.025, 8, 28), rejilla);
+  aro.rotation.y = Math.PI / 2;
+  aro.position.set(maxX + 0.42, 0.42 + alto * 0.66, 0);
+  G.add(aro);
+  cuartoGroup.add(G);
 }
 
 /* ---------- difusores / evaporadores a escala ---------- */
