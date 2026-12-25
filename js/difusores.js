@@ -308,8 +308,52 @@ function separacionesEquipos() {
 }
 
 /**
- * Busca la fila de equipos (a lo largo del eje mayor) que queda completamente
- * dentro de la planta, con separación lateral `sepL` y a pared `sepP`.
+ * Menor holgura entre la huella (w×d) y las paredes del polígono; 0 si se sale.
+ * Se muestrean el contorno (16 puntos) para medir la separación real a pared.
+ */
+function holguraHuellaPoligono(x, y, w, d, puntos) {
+  const hw = w / 2, hd = d / 2;
+  const muestras = [
+    [-1, -1], [-0.5, -1], [0, -1], [0.5, -1], [1, -1],
+    [1, -0.5], [1, 0], [1, 0.5], [1, 1],
+    [0.5, 1], [0, 1], [-0.5, 1], [-1, 1],
+    [-1, 0.5], [-1, 0], [-1, -0.5],
+  ];
+  let best = Infinity;
+  for (const [fx, fy] of muestras) {
+    const px = x + fx * hw, py = y + fy * hd;
+    if (!puntoDentroPoligono(px, py, puntos)) return 0;
+    const dist = distanciaAPoligonoLocal(px, py, puntos);
+    if (dist < best) best = dist;
+  }
+  return best;
+}
+
+/** Centros de las puertas sobre la planta, para orientar la colocación de equipos. */
+function centrosPuertasEquipos(g) {
+  const out = [];
+  const pts = g.puntos, n = pts.length;
+  const puertas = (typeof estado !== "undefined" && estado.puertas) || [];
+  puertas.forEach((pu) => {
+    const ia = clamp(Math.round(pu.lado) || 0, 0, n - 1);
+    const a = pts[ia], b = pts[(ia + 1) % n];
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const len = Math.hypot(dx, dy) || 1e-9;
+    const ux = dx / len, uy = dy / len;
+    const off = clamp(Number(pu.pos) || 0, -(len / 2 - 0.45), len / 2 - 0.45);
+    out.push({ x: (a.x + b.x) / 2 + ux * off, y: (a.y + b.y) / 2 + uy * off });
+  });
+  return out;
+}
+
+/**
+ * Busca la fila de equipos a lo largo del eje mayor:
+ * - la fila se adosa a una de las dos paredes largas a `sepP` de separación
+ *   (medida desde el respaldo del equipo a la pared), no se centra en el ancho;
+ * - entre equipos y a los testeros se respeta `sepL` (solo se reduce si no cabe);
+ * - en plantas irregulares (trapecio / L) se elige la pared y la posición que
+ *   cumplen `sepP` con el menor alejamiento adicional;
+ * - se prefiere la pared más alejada de las puertas.
  */
 function colocarFilaEquipos(g, eqs, sepP, sepL) {
   const pol = g.puntos;
@@ -317,17 +361,17 @@ function colocarFilaEquipos(g, eqs, sepP, sepL) {
   const axisX = g.largo >= g.ancho;
   const n = eqs.length;
   const ref = eqs[0];
-  const L = axisX ? ref.L : ref.P;
-  const D = axisX ? ref.P : ref.L;
+  // La fila corre a lo largo del eje mayor: el lado largo L del equipo queda
+  // paralelo a la fila y el fondo P es la huella que se separa de la pared.
+  const L = ref.L;
+  const D = ref.P;
   const axisMin = axisX ? bb.minX : bb.minY;
   const axisMax = axisX ? bb.maxX : bb.maxY;
   const perpMin = axisX ? bb.minY : bb.minX;
   const perpMax = axisX ? bb.maxY : bb.maxX;
   const axisSpan = axisMax - axisMin;
-  const perpSpan = perpMax - perpMin;
 
-  // separación lateral (entre equipos y a los testeros) en pasos de 20 cm; se
-  // reduce solo si la fila no cabe, nunca por debajo de la separación a pared.
+  // separación lateral (entre equipos y a los testeros); se reduce solo si no cabe
   let gap = sepL;
   let margenLateral = sepL;
   let cabe = true;
@@ -343,77 +387,169 @@ function colocarFilaEquipos(g, eqs, sepP, sepL) {
       margenLateral = 0.05;
     }
   }
+  const lateralEfectiva = Math.min(gap, margenLateral, sepL);
   const paso = L + gap;
   const anchoTotal = n * paso - gap;
 
-  // candidatos de centro de fila: rejilla sobre el área útil + centroide
-  const cAxisMid = axisX ? g.centroide[0] : g.centroide[1];
+  // candidatos a lo largo del eje, con el centrado como primera opción
+  const cAxisMid = (axisMin + axisMax) / 2;
   const cPerpMid = axisX ? g.centroide[1] : g.centroide[0];
   const limA0 = axisMin + margenLateral + anchoTotal / 2;
   const limA1 = axisMax - margenLateral - anchoTotal / 2;
-  const limP0 = perpMin + sepP + D / 2;
-  const limP1 = perpMax - sepP - D / 2;
-  const candA = [], candP = [];
-  if (limA0 <= limA1) {
+  const candA = [];
+  if (limA0 <= limA1 + 1e-6) {
     candA.push(clamp(cAxisMid, limA0, limA1));
-    for (let k = 0; k <= 12; k++) candA.push(limA0 + ((limA1 - limA0) * k) / 12);
+    for (let k = 0; k <= 16; k++) {
+      const a = limA0 + ((limA1 - limA0) * k) / 16;
+      if (!candA.some((v) => Math.abs(v - a) < 1e-4)) candA.push(a);
+    }
   } else {
     candA.push((axisMin + axisMax) / 2);
   }
-  if (limP0 <= limP1) {
-    candP.push(clamp(cPerpMid, limP0, limP1));
-    for (let k = 0; k <= 12; k++) candP.push(limP0 + ((limP1 - limP0) * k) / 12);
-  } else {
-    candP.push((perpMin + perpMax) / 2);
-  }
 
-  let mejor = null;
-  const evaluar = (aMid, pMid, conMargen) => {
-    const pos = [];
-    let todas = true, minDist = Infinity, sumDist = 0;
+  // huella en planta de una fila centrada en (aMid, pMid)
+  const posiciones = (aMid, pMid) => {
+    const arr = [];
     for (let i = 0; i < n; i++) {
-      const off = (i - (n - 1) / 2) * paso;
-      const a = aMid + off;
-      const x = axisX ? a : pMid;
-      const y = axisX ? pMid : a;
-      const w = axisX ? L : D;
-      const d = axisX ? D : L;
-      const dentro = huellaDentro(x, y, w / 2 * 2, d, pol, sepP, conMargen);
-      const dist = distanciaAPoligonoLocal(x, y, pol);
+      const a = aMid + (i - (n - 1) / 2) * paso;
+      arr.push({ x: axisX ? a : pMid, y: axisX ? pMid : a });
+    }
+    return arr;
+  };
+  const evaluar = (aMid, pMid, estricto) => {
+    const arr = posiciones(aMid, pMid);
+    let todas = true, minDist = Infinity, minHolgura = Infinity;
+    const detalle = arr.map((q) => {
+      const w = axisX ? L : D, d = axisX ? D : L;
+      const holgura = holguraHuellaPoligono(q.x, q.y, w, d, pol);
+      let dentro = estricto ? holgura >= sepP - 1e-4 : holgura > 1e-4;
+      if (dentro) dentro = huellaDentro(q.x, q.y, w, d, pol, estricto ? sepP : 0, estricto);
+      const dist = distanciaAPoligonoLocal(q.x, q.y, pol);
       if (!dentro) todas = false;
       if (dist < minDist) minDist = dist;
-      sumDist += dist;
-      pos.push({ x, y, dentro, dist });
-    }
-    const distCen = Math.hypot(aMid - cAxisMid, pMid - cPerpMid);
-    const score = (todas ? 100000 : 0) + minDist * 1200 + (sumDist / n) * 200 - distCen * 12;
-    return { pos, todas, minDist, score };
+      if (holgura < minHolgura) minHolgura = holgura;
+      return { ...q, dentro, dist };
+    });
+    return { detalle, todas, minDist, minHolgura };
   };
 
-  for (const a of candA) {
-    for (const p of candP) {
-      const r = evaluar(a, p, true);
-      if (!mejor || r.score > mejor.score) mejor = r;
+  const puertas = centrosPuertasEquipos(g);
+  const distPuertas = (aMid, pMid) => {
+    const rx = axisX ? aMid : pMid, ry = axisX ? pMid : aMid;
+    let d = Infinity;
+    for (const pu of puertas) d = Math.min(d, Math.hypot(pu.x - rx, pu.y - ry));
+    return d;
+  };
+  const yawDe = (q) => axisX
+    ? (cPerpMid >= q.y ? 0 : Math.PI)
+    : (g.centroide[0] >= q.x ? Math.PI / 2 : -Math.PI / 2);
+
+  // 1) Fila adosada a una pared larga a la separación pedida `sepP`.
+  //    Se recorre la franja admisible (a `sepP` de cualquiera de las dos
+  //    paredes largas) sin forzar que la fila quede centrada en el ancho.
+  const limP0 = perpMin + sepP + D / 2;
+  const limP1 = perpMax - sepP - D / 2;
+  const pMin = perpMin + D / 2 + 0.005;
+  const pMax = perpMax - D / 2 - 0.005;
+  const pEstricto = [];
+  if (limP0 <= limP1 + 1e-9 && pMin <= pMax) {
+    const m = 48;
+    for (let k = 0; k <= m; k++) pEstricto.push(limP0 + ((limP1 - limP0) * k) / m);
+  }
+
+  // la separación pedida manda (con 2 cm de tolerancia por la rejilla); a
+  // igualdad se prefiere la fila centrada a lo largo del eje y lejos de puertas
+  const claveMejor = (c, b) => {
+    if (!b) return true;
+    const e = 0.02;
+    if (c.exceso < b.exceso - e) return true;
+    if (c.exceso > b.exceso + e) return false;
+    if (c.distEje < b.distEje - 1e-4) return true;
+    if (c.distEje > b.distEje + 1e-4) return false;
+    if (c.distPuerta > b.distPuerta + 0.05) return true;
+    if (c.distPuerta < b.distPuerta - 0.05) return false;
+    return c.pMid < b.pMid;
+  };
+
+  let mejor = null;
+  for (const pMid of pEstricto) {
+    for (const aMid of candA) {
+      const r = evaluar(aMid, pMid, true);
+      if (!r.todas) continue;
+      // separación real a pared: menor holgura de la huella contra el polígono
+      const sepReal = Math.max(0, r.minHolgura);
+      const cand = {
+        aMid, pMid,
+        exceso: Math.max(0, sepReal - sepP),
+        sepParedEfectiva: sepReal,
+        distPuerta: distPuertas(aMid, pMid),
+        distEje: Math.abs(aMid - cAxisMid),
+        r,
+      };
+      if (claveMejor(cand, mejor)) mejor = cand;
     }
   }
-  // si ninguna huella con margen estricto cabe, se prueba sin margen (solo dentro)
-  if (mejor && !mejor.todas) {
-    for (const a of candA) {
-      for (const p of candP) {
-        const r = evaluar(a, p, false);
-        if (r.todas && (!mejor.todas || r.score > mejor.score)) mejor = r;
+
+  if (mejor) {
+    const pos = mejor.r.detalle.map((q) => ({
+      x: q.x, y: q.y, yaw: yawDe(q), dentro: true,
+    }));
+    return {
+      pos,
+      gapEfectivo: gap,
+      sepLadosEfectiva: lateralEfectiva,
+      sepPared: sepP,
+      sepParedEfectiva: mejor.sepParedEfectiva,
+      excedePared: false,
+      lateralReducida: lateralEfectiva < sepL - 1e-6,
+      pared: mejor.pMid <= cPerpMid ? -1 : 1,
+      disposicion: "pared-larga",
+      cabe,
+      todasDentro: true,
+      axisX,
+    };
+  }
+
+  // 2) No cabe con la separación pedida: se coloca dentro, lo más centrado
+  //    posible, y se informa de la separación real conseguida.
+  let refugio = null;
+  const pLibre = [];
+  for (let k = 0; k <= 24; k++) pLibre.push(pMin + ((pMax - pMin) * k) / 24);
+  for (const aMid of candA) {
+    for (const pMid of pLibre) {
+      const r = evaluar(aMid, pMid, false);
+      if (!r.todas) continue;
+      const distEje = Math.abs(aMid - cAxisMid);
+      const cand = { aMid, pMid, r, minDist: r.minDist, minHolgura: r.minHolgura, distEje };
+      if (!refugio || cand.minDist > refugio.minDist + 1e-4 ||
+          (Math.abs(cand.minDist - refugio.minDist) <= 1e-4 && cand.distEje < refugio.distEje - 1e-4)) {
+        refugio = cand;
       }
     }
   }
-
-  const dentroFila = mejor ? mejor.todas : false;
-  const pos = (mejor ? mejor.pos : []).map((p) => {
-    let yaw;
-    if (axisX) yaw = g.centroide[1] >= p.y ? 0 : Math.PI;
-    else yaw = g.centroide[0] >= p.x ? Math.PI / 2 : -Math.PI / 2;
-    return { x: p.x, y: p.y, yaw, dentro: p.dentro };
-  });
-  return { pos, gapEfectivo: gap, sepLadosEfectiva: margenLateral, sepPared: sepP, cabe, todasDentro: dentroFila, axisX };
+  if (!refugio) {
+    // último recurso: centro geométrico de la planta
+    const aMid = (axisMin + axisMax) / 2, pMid = (perpMin + perpMax) / 2;
+    const r = evaluar(aMid, pMid, false);
+    refugio = { aMid, pMid, r, minDist: r.minDist, minHolgura: r.minHolgura, distEje: 0 };
+  }
+  const pos = refugio.r.detalle.map((q) => ({
+    x: q.x, y: q.y, yaw: yawDe(q), dentro: q.dentro,
+  }));
+  return {
+    pos,
+    gapEfectivo: gap,
+    sepLadosEfectiva: lateralEfectiva,
+    sepPared: sepP,
+    sepParedEfectiva: Math.max(0, refugio.minHolgura),
+    excedePared: true,
+    lateralReducida: lateralEfectiva < sepL - 1e-6,
+    pared: 0,
+    disposicion: "centrada",
+    cabe: refugio.r.todas,
+    todasDentro: refugio.r.todas,
+    axisX,
+  };
 }
 
 /**
@@ -439,19 +575,21 @@ function colocarEquiposPared(g, eqs, sepP, sepL) {
   }
   lados.sort((p, q) => q.len - p.len);
 
-  let gap = sepL;
   let mejor = null;
   for (const lado of lados) {
-    let gapPrueba = gap;
-    const anchoDisp = lado.len - 2 * sepL;
-    if (n * ref.L + (n - 1) * gapPrueba > anchoDisp && n > 1) {
-      gapPrueba = Math.max(0.10, (lado.len - 2 * Math.max(sepP, 0.1) - n * ref.L) / (n - 1));
+    let gapPrueba = sepL;
+    const margenLado = Math.max(sepP, 0.1);
+    const anchoDisp = lado.len - 2 * margenLado;
+    if (n * ref.L + (n - 1) * gapPrueba > anchoDisp + 1e-9 && n > 1) {
+      gapPrueba = Math.max(0.10, (anchoDisp - n * ref.L) / (n - 1));
     }
     const paso = ref.L + gapPrueba;
+    const holguraLateral = Math.max(0, (lado.len - n * ref.L - (n - 1) * gapPrueba) / 2);
     for (const tramo of [0.5, 0.35, 0.65, 0.25, 0.75, 0.15, 0.85]) {
-      const sMid = (tramo - 0.5) * Math.max(0, lado.len - n * ref.L - (n - 1) * gapPrueba);
+      const sMid = (tramo - 0.5) * 2 * holguraLateral;
       const pos = [];
       let todas = true;
+      let minHolg = Infinity;
       for (let k = 0; k < n; k++) {
         const along = (k - (n - 1) / 2) * paso + sMid;
         const bx = lado.a.x + lado.ux * (lado.len / 2 + along);
@@ -461,12 +599,25 @@ function colocarEquiposPared(g, eqs, sepP, sepL) {
         const yaw = Math.atan2(lado.nx, lado.ny);
         // la huella se alinea con la pared: en paredes verticales se intercambian L y P
         const vertical = Math.abs(lado.uy) > Math.abs(lado.ux);
-        const dentro = huellaDentro(x, y, vertical ? ref.P : ref.L, vertical ? ref.L : ref.P, pol, 0.02, false);
-        if (!dentro) todas = false;
-        pos.push({ x, y, yaw, dentro });
+        const w = vertical ? ref.P : ref.L, d = vertical ? ref.L : ref.P;
+        const holg = holguraHuellaPoligono(x, y, w, d, pol);
+        if (holg < minHolg) minHolg = holg;
+        // cumple la separación a pared y ningún muro queda más cerca
+        if (holg < sepP - 0.02) todas = false;
+        pos.push({ x, y, yaw, dentro: holg > 1e-4 });
       }
-      if (todas) { return { pos, gapEfectivo: gapPrueba, sepLadosEfectiva: sepL, sepPared: sepP, cabe: true, todasDentro: true, axisX: g.largo >= g.ancho, pared: lado.i }; }
-      if (!mejor) mejor = { pos, gapEfectivo: gapPrueba, sepLadosEfectiva: sepL, sepPared: sepP, cabe: true, todasDentro: false, axisX: g.largo >= g.ancho, pared: lado.i };
+      const lateralEfectiva = Math.max(0, Math.min(gapPrueba, holguraLateral - Math.abs(sMid), sepL));
+      const res = {
+        pos, gapEfectivo: gapPrueba,
+        sepLadosEfectiva: lateralEfectiva, sepPared: sepP,
+        sepParedEfectiva: Math.min(sepP, Math.max(0, minHolg)),
+        excedePared: minHolg < sepP - 0.02,
+        lateralReducida: lateralEfectiva < sepL - 1e-6,
+        cabe: todas, todasDentro: todas, axisX: g.largo >= g.ancho, pared: lado.i,
+        disposicion: "muro",
+      };
+      if (todas) return res;
+      if (!mejor) mejor = res;
     }
   }
   if (mejor) return mejor;
@@ -498,7 +649,18 @@ function planEquipos(g, H, caudalTotal, tipo, nPedidos, real, opts) {
     return {
       ...u, eq: e, indice: i, fuera,
       separaciones: { pared: sep.sepPared, lados: sep.sepLados },
-      colocacion: { gap: plan.gapEfectivo, sepLados: plan.sepLadosEfectiva, cabe: plan.cabe, todasDentro: plan.todasDentro },
+      colocacion: {
+        gap: plan.gapEfectivo,
+        sepLados: plan.sepLadosEfectiva,
+        sepPared: plan.sepParedEfectiva,
+        sepParedPedida: plan.sepPared,
+        excedePared: !!plan.excedePared,
+        lateralReducida: !!plan.lateralReducida,
+        pared: plan.pared,
+        disposicion: plan.disposicion || (plan.pared ? "pared-larga" : "centrada"),
+        cabe: plan.cabe,
+        todasDentro: plan.todasDentro,
+      },
     };
   });
   return unidades;

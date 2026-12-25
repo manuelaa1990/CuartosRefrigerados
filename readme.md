@@ -35,7 +35,7 @@ Sitio publicado: https://manuelaa1990.github.io/CuartosRefrigerados/
   - Series: **DD** (techo bajo perfil), **DDJ** (techo doble descarga), **DL** (pared), **DLF** (piso) y **DJ** (tobera rotacional).
   - **Gama de temperatura**: **HBP** (0 a +10 °C, conservación), **MBP** (−10 a 0 °C, refrigeración) y **LBP** (−25 a −15 °C, congelación).
   - **Referencia comercial en HP**: 0,5 a 12 HP (o *Auto* según la carga), con modelo, dimensiones y nº de ventiladores axiales de catálogo.
-  - **Separación a la pared** en escalas de **10 cm** (10–50 cm) y **separación lateral / entre equipos** en escalas de **20 cm** (20–120 cm); la fila se coloca automáticamente dentro del cuarto y se avisa si no cabe.
+  - **Separación a la pared** en escalas de **10 cm** (10–50 cm) y **separación lateral / entre equipos** en escalas de **20 cm** (20–120 cm). La fila de evaporadores se **adosa a una pared larga** a la separación pedida (medida desde el respaldo del equipo, no se centra en el ancho), con los equipos orientados hacia el interior y las medidas reales de catálogo; entre equipos y a los testeros se respeta la separación lateral. En plantas irregulares (trapecio, L) se elige la ubicación que cumple la separación a pared con el menor alejamiento y se prefiere la pared más alejada de las puertas; si no cabe, se coloca centrada y se muestra la separación efectiva con aviso. Los equipos de pared (DL) se apoyan en la pared más larga que los admita.
 - **Cálculo instantáneo** al cambiar cualquier parámetro: resultados en **W, kW, BTU/h, TR y kcal/h**, espesor recomendado, caudal, modelo de evaporador, ubicación y avisos.
 - **Visor 3D sincronizado**: cuarto, puertas (0,90 m en contáiner/reefer), evaporadores asiáticos con **ventilador axial realista** (rotor de 5 aspas inclinadas, buje, estator, aro difusor y rejilla) girando según la velocidad; el equipo reefer se dibuja como caja con rejilla y ventilador. Rotación con el mouse, zoom con la rueda, auto-rotación con **R** y botón **🎯 Centrar vista**.
 - El botón **🌬️ Ir al simulador de flujo** lleva a la sección principal con el escenario actual.
@@ -67,7 +67,7 @@ El repo ya está publicado en `https://manuelaa1990.github.io/CuartosRefrigerado
 | Espesor recomendado | `e = λ·ΔT / 9 W/m²`, redondeado a múltiplos de 25 mm (50–300 mm) |
 | Caudal de aire | `Q / (ρ·cp·ΔT aire)` repartido entre los equipos de catálogo colocados dentro de la planta |
 | Evaporador | catálogo asiático por serie, gama (HBP/MBP/LBP) y HP (0,5–12 HP): capacidad, caudal, nº de ventiladores y diámetro de catálogo, con factores de capacidad y caudal por gama |
-| Colocación | ubicación automática dentro de la planta: fila de equipos en el eje largo (los de pared, apoyados en la pared más larga que los admita), con separación a pared 10–50 cm (pasos de 10 cm) y separación lateral/entre equipos 20–120 cm (pasos de 20 cm); se reduce solo si no cabe y se avisa si queda fuera |
+| Colocación | colocación automática a escala real (equipos de catálogo y sala en metros): la fila se adosa a una pared larga a la separación pedida 10–50 cm (pasos de 10 cm, medida desde el respaldo) y se orienta hacia el interior; separación lateral/entre equipos y a testeros de 20–120 cm (pasos de 20 cm); en trapecio/L se busca la posición que cumple la separación a pared con el menor alejamiento y se prefiere la pared más alejada de las puertas; los equipos de pared (DL) se apoyan en la pared más larga que los admita; si no cabe se centra, se informa de la separación efectiva y se avisa si queda fuera |
 | Alcance (throw) | heurística por tipo de difusor y velocidad (estimación, no dato de fabricante) |
 | Capacidad útil | 160 kg/m³ de volumen |
 
@@ -108,16 +108,16 @@ Simulación 2D en la planta real (metros) con **vista lateral** para el reparto 
   - *En planta*: el mapa térmico se dibuja sobre la grilla, con partículas, líneas de corriente y flechas coloreadas por temperatura.
   - *En lateral*: el mapa térmico se proyecta en el corte vertical y las partículas se ven viajar por el techo y volver por el suelo; la puerta muestra la cortina de aire (banda verde), la de PVC (láminas violetas) o el penacho naranja sin cortina.
 
-**Resultados esperados de referencia** (cuarto aislado rectangular 7,10 × 3,30 m, H 2,10 m, 2 × DD-0,5 HP HBP, Tint 2 °C / Text 30 °C, puerta abierta):
+**Resultados esperados de referencia** (cuarto aislado rectangular 7,10 × 3,30 m, H 2,10 m, 2 × DD-0,5 HP HBP adosados a pared a 30 cm y 60 cm entre equipos, Tint 2 °C / Text 30 °C, puerta abierta):
 
 | Escenario | T media | Uniformidad | Cortocircuito | Zonas muertas |
 |---|---|---|---|---|
-| Por defecto: pallet ×2 (2,10 m = 100 % H, tapa), bloqueados, sin cortina, 100 %, 10° | ≈ 7,6 °C | 49 % | medio (33 %) | severas (97 %) |
-| Optimizado con cortina de aire: pallet ×1 (1,05 m = 50 % H), espaciados, ventilador alta, −5° | ≈ 1,4 °C | 84 % | bajo (0 %) | moderadas (31 %) |
-| Optimizado con cortina de PVC | ≈ 1,3 °C | 87 % | bajo (3 %) | moderadas (30 %) |
-| Mismo óptimo sin cortina | ≈ 3,2 °C | 68 % | bajo-medio (12 %) | moderadas (31 %) |
-| Óptimo con pallet ×2 (2,10 m, tapa el techo) y cortina de aire | ≈ 2,1 °C | 83 % | bajo (7 %) | moderadas (57 %) |
-| Óptimo con cesta 600×400 ×6 (1,08 m = 51 % H) y cortina de aire | ≈ 1,1 °C | 86 % | bajo (1 %) | moderadas (31 %) |
+| Por defecto: pallet ×2 (2,10 m = 100 % H, tapa), bloqueados, sin cortina, 100 %, 10° | ≈ 5,3 °C | 64 % | medio (28 %) | severas (94 %) |
+| Optimizado con cortina de aire: pallet ×1 (1,05 m = 50 % H), espaciados, ventilador alta, −5° | ≈ 0,9 °C | 85 % | bajo (0 %) | moderadas (27 %) |
+| Optimizado con cortina de PVC | ≈ 1,0 °C | 85 % | bajo (3 %) | moderadas (27 %) |
+| Mismo óptimo sin cortina | ≈ 2,7 °C | 68 % | bajo (5 %) | moderadas (26 %) |
+| Óptimo con pallet ×2 (2,10 m, tapa el techo) y cortina de aire | ≈ 1,7 °C | 85 % | bajo (7 %) | moderadas (52 %) |
+| Óptimo con cesta 600×400 ×6 (1,08 m = 51 % H) y cortina de aire | ≈ 0,8 °C | 86 % | bajo (0 %) | moderadas (29 %) |
 
 > Es un **modelo orientativo de ingeniería simplificada** (sin CFD 3D, sin humedad ni cargas latentes): sirve para comparar configuraciones y justificar buenas prácticas, no sustituye una simulación CFD ni el diseño del fabricante.
 

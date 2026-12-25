@@ -314,22 +314,36 @@ function pintarPosicionesEquipos() {
   const eq = equipos[0] ? equipos[0].eq : null;
   if (cat && eq) {
     const dentro = equipos.filter((u) => !u.fuera).length;
+    const excedeSep = equipos[0] && equipos[0].colocacion.excedePared;
     cat.innerHTML = `<b>${eq.etiqueta}</b> · ${fmt(eq.L, 2)} × ${fmt(eq.A, 2)} × ${fmt(eq.P, 2)} m (L×A×F) · ` +
       `${eq.nFans} ventilador(es) axial(es) Ø ${Math.round(eq.D * 100)} cm · ` +
       `${fmt(eq.caudalNominal, 0)} m³/h · ${fmt(eq.capacidad, 1)} kW · ${fmt(eq.qFanReal, 0)} m³/h/vent.` +
-      (dentro < equipos.length ? ' <span class="aviso-inline">⚠️ no cabe completo en el recinto</span>' : "");
+      (dentro < equipos.length ? ' <span class="aviso-inline">⚠️ no cabe completo en el recinto</span>' : "") +
+      (excedeSep ? ' <span class="aviso-inline">⚠️ con la separación a pared pedida no cabe</span>' : "");
   } else if (cat) {
     cat.textContent = "—";
   }
   if (!el) return;
   const sep = separacionesEquipos();
-  const cm = (v) => `${Math.round(v * 100)} cm`;
+  const cm = (v) => `${Math.floor(v * 100 + 1e-6)} cm`;
   if (!equipos.length) { el.textContent = ""; return; }
   const partes = equipos.map((u, i) =>
     `E${i + 1} (${fmt(u.x, 2)}, ${fmt(u.z, 2)})${u.fuera ? " ⚠️ fuera" : ""}`);
+  const c = equipos[0].colocacion;
+  const avisos = [];
+  if (c.excedePared && c.cabe) {
+    avisos.push(`<span class="aviso-inline">⚠️ no cabe a ${cm(sep.sepPared)} de la pared: queda a ${cm(c.sepPared)} como mínimo</span>`);
+  }
+  if (!c.cabe) {
+    avisos.push('<span class="aviso-inline">⚠️ no cabe completo: reduce equipos, referencia o separación</span>');
+  } else if (c.lateralReducida) {
+    avisos.push(`<span class="aviso-inline">⚠️ separación lateral reducida a ${cm(c.sepLados)} (pedida ${cm(sep.sepLados)})</span>`);
+  }
+  const paredTxt = !c.cabe ? "no cabe" : c.excedePared ? `${cm(sep.sepPared)} pedidos · ${cm(c.sepPared)} reales` : cm(sep.sepPared);
+  const latTxt = !c.cabe ? "no cabe" : c.lateralReducida ? `${cm(sep.sepLados)} pedidos · ${cm(c.sepLados)} reales` : cm(sep.sepLados);
   el.innerHTML = `Ubicación: ${partes.join(" · ")}.<br>` +
-    `Pared ${cm(sep.sepPared)} (pasos de 10 cm) · laterales/entre equipos ${cm(sep.sepLados)} (pasos de 20 cm)` +
-    (!equipos[0].colocacion.cabe ? ' · <span class="aviso-inline">⚠️ la fila no cabe: reduce equipos o separación</span>' : "");
+    `Pared ${paredTxt} (pasos de 10 cm) · laterales/entre equipos ${latTxt} (pasos de 20 cm)` +
+    (avisos.length ? " · " + avisos.join(" · ") : "");
 }
 
 /* ---------- reconstrucción completa ---------- */

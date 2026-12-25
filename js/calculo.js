@@ -159,7 +159,9 @@ function calcular(g, H) {
     }
   }
   if (eq.noCabe) avisos.push(`El modelo ${eq.ref} (${fmt(eq.L, 2)} × ${fmt(eq.A, 2)} × ${fmt(eq.P, 2)} m) no cabe holgado en el recinto: reduce la referencia o revisa las dimensiones.`);
-  if (coloc && coloc.cabe === false) avisos.push("La fila de evaporadores no cabe entre las paredes con esa separación: reduce el nº de equipos, la referencia o la separación.");
+  if (coloc && coloc.cabe === false) avisos.push("Los evaporadores no caben completos dentro del recinto con esta configuración: reduce el nº de equipos, la referencia o la separación.");
+  else if (coloc && coloc.lateralReducida) avisos.push(`La separación lateral pedida (${Math.round(sep.sepLados * 100)} cm) no cabe: se reduce a ${Math.floor(coloc.sepLados * 100 + 1e-6)} cm como mínimo.`);
+  if (coloc && coloc.excedePared && coloc.cabe !== false) avisos.push(`Con la separación a pared pedida (${Math.round(sep.sepPared * 100)} cm) el evaporador no cabe: la separación real mínima queda en ${Math.floor(coloc.sepPared * 100 + 1e-6)} cm.`);
   if (nColocados < equipos.length) avisos.push("Algún evaporador queda fuera de la planta: reduce el nº de equipos o la referencia.");
   if (c.espesor_mm < c.espRec * 0.9) avisos.push(`Espesor menor al recomendado (${c.espRec} mm): subirá la carga por paredes.`);
   if (c.Text < c.Tint) avisos.push("La temperatura exterior es menor que la interior: revisa los datos.");
@@ -237,8 +239,9 @@ function calcular(g, H) {
     ${fila("Medidas por equipo", `${fmt(eq.L, 2)} × ${fmt(eq.A, 2)} × ${fmt(eq.P, 2)} m (L×A×F)`)}
     ${fila("Caudal requerido", `${fmt(c.caudal_m3_h, 0)} m³/h · ${fmt(c.caudal_m3_h / n, 0)} m³/h por equipo`)}
     ${fila("Caudal de catálogo", `${fmt(eq.caudalNominal, 0)} m³/h · ${fmt(eq.qFanReal, 0)} m³/h por ventilador`)}
-    ${fila("Separación a pared", `${Math.round(sep.sepPared * 100)} cm (pasos de 10 cm)`)}
-    ${fila("Separación lateral / equipos", `${Math.round(sep.sepLados * 100)} cm (pasos de 20 cm)`)}
+    ${fila("Separación a pared", `${Math.round(sep.sepPared * 100)} cm (pasos de 10 cm)${coloc && coloc.excedePared ? ` · real mín. ${Math.floor(coloc.sepPared * 100 + 1e-6)} cm` : ""}`)}
+    ${fila("Separación lateral / equipos", `${Math.round(sep.sepLados * 100)} cm (pasos de 20 cm)${coloc && coloc.lateralReducida ? ` · real min. ${Math.floor(coloc.sepLados * 100 + 1e-6)} cm` : ""}`)}
+    ${coloc ? fila("Disposición en planta", coloc.disposicion === "muro" ? `adosado a la pared (lado ${coloc.pared + 1})` : coloc.disposicion === "pared-larga" ? "fila adosada a una pared larga (eje mayor)" : "fila centrada (sin holgura para la separación pedida)") : ""}
     ${fila("Ubicación", posTxt || "—")}
     ${fila("Área descarga total", `${fmt(c.areaDescargaTotal, 3)} m²`)}
     ${fila("Lado equivalente", `${fmt(c.ladoDifusor * 100, 0)} cm`)}

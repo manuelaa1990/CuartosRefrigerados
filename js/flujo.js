@@ -2756,6 +2756,20 @@ function actualizarDetalleFlujo() {
       ? geo.puertas.map((pu, i) => `P${i + 1} lado ${pu.lado + 1} (${fmt(pu.ancho, 2)} m)`).join(" · ")
       : "Sin puertas";
     const eqTxt = eq0 ? `${fmt(eq0.L, 2)} × ${fmt(eq0.A, 2)} × ${fmt(eq0.P, 2)} m (L×A×F)` : "—";
+    const c0 = geo.equipos[0] ? geo.equipos[0].colocacion : null;
+    const colParedTxt = !c0
+      ? "—"
+      : !c0.cabe
+        ? "no cabe en la planta"
+        : `${fmt(c0.sepPared, 2)} m mínimo real${c0.excedePared ? ` (pedido ${fmt(c0.sepParedPedida, 2)} m)` : ""}`;
+    const colLatTxt = !c0
+      ? "—"
+      : !c0.cabe
+        ? "no cabe en la planta"
+        : `${fmt(c0.sepLados, 2)} m real${c0.lateralReducida ? " (reducida)" : ""}`;
+    const colDispTxt = c0
+      ? (c0.disposicion === "muro" ? `adosado a la pared (lado ${c0.pared + 1})` : c0.disposicion === "pared-larga" ? "fila adosada a una pared larga (eje mayor)" : "fila centrada (sin holgura para la separación pedida)")
+      : "—";
     const html = [
       fila("Forma de la planta", `${geo.forma} · ${g.nLados} lados`),
       fila("Huella (L × W)", `${fmt(g.largo, 2)} × ${fmt(g.ancho, 2)} m`),
@@ -2764,6 +2778,9 @@ function actualizarDetalleFlujo() {
       fila("Evaporadores en planta", `${geo.equipos.length}${geo.equiposFuera ? ` (+${geo.equiposFuera} fuera)` : ""} · ${geo.nVentiladores} vent.`),
       fila("Modelo", eq0 ? eq0.corto : geo.etiqTipo),
       fila("Medidas por equipo", eqTxt),
+      fila("Separación a pared", colParedTxt),
+      fila("Separación lateral / equipos", colLatTxt),
+      fila("Disposición en planta", colDispTxt),
       fila("Caudal de diseño", `${fmt(geo.caudal, 0)} m³/h`),
       fila("Puertas de la planta", puTxt),
       fila("Puertas (simulación)", !cfg.doorOpen ? "cerradas" : textoEstadoPuertaFlujo()),
