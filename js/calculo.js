@@ -229,7 +229,7 @@ function calcular(g, H) {
       <div class="sub">${fmt(c.TR, 2)} TR · ${fmt(c.kcal_h, 0)} kcal/h</div>
     </div>
 
-    <div class="section-title">🌀 Evaporador de catálogo asiático</div>
+    <div class="section-title">🌀 Evaporador de catálogo ${eq.catalogo === "lanxicool" ? "(Lanxicool · PDF)" : "(HP genérico)"}</div>
     ${fila("Modelo", eq.etiqueta)}
     ${fila("Referencia comercial", `${eq.ref}${eq.forzado ? " (forzada)" : " (auto)"}`)}
     ${fila("Gama de temperatura", c.gamaEtiqueta)}
@@ -239,6 +239,15 @@ function calcular(g, H) {
     ${fila("Medidas por equipo", `${fmt(eq.L, 2)} × ${fmt(eq.A, 2)} × ${fmt(eq.P, 2)} m (L×A×F)`)}
     ${fila("Caudal requerido", `${fmt(c.caudal_m3_h, 0)} m³/h · ${fmt(c.caudal_m3_h / n, 0)} m³/h por equipo`)}
     ${fila("Caudal de catálogo", `${fmt(eq.caudalNominal, 0)} m³/h · ${fmt(eq.qFanReal, 0)} m³/h por ventilador`)}
+    ${eq.catalogo === "lanxicool" ? fila("Datos de catálogo PDF", [
+      eq.area ? `superficie ${fmt(eq.area, 0)} m²` : "",
+      eq.presion ? `presión ${fmt(eq.presion, 0)} Pa` : "",
+      eq.motorW ? `motor ${fmt(eq.motorW, 0)} W` : "",
+      eq.tiroM ? `tiro ${fmt(eq.tiroM, 0)} m` : "",
+      eq.descongelacionKw ? `desescarche ${fmt(eq.descongelacionKw, 1)} kW` : "",
+      eq.fpi || "",
+    ].filter(Boolean).join(" · ")) : ""}
+    ${eq.catalogo === "lanxicool" ? fila("Fuente", `${eq.fuentePDF} · aletas ${eq.fpi}`) : ""}
     ${fila("Separación a pared", `${Math.round(sep.sepPared * 100)} cm (pasos de 10 cm)${coloc && coloc.excedePared ? ` · real mín. ${Math.floor(coloc.sepPared * 100 + 1e-6)} cm` : ""}`)}
     ${fila("Separación lateral / equipos", `${Math.round(sep.sepLados * 100)} cm (pasos de 20 cm)${coloc && coloc.lateralReducida ? ` · real min. ${Math.floor(coloc.sepLados * 100 + 1e-6)} cm` : ""}`)}
     ${coloc ? fila("Disposición en planta", coloc.disposicion === "muro" ? `adosado a la pared (lado ${coloc.pared + 1})` : coloc.disposicion === "pared-larga" ? "fila adosada a una pared larga (eje mayor)" : "fila centrada (sin holgura para la separación pedida)") : ""}

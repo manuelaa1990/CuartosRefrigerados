@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Simulador de flujo de aire de cuartos fríos con evaporadores estándar LBP/MBP/HBP y cálculo simplificado de carga térmica." />
-  <title>🧊 Cuarto Frío 3D — Simulador de flujo de aire y carga térmica</title>
+  <meta name="description" content="Simulador 3D de flujo de aire de cuartos fríos con evaporadores de catálogo Lanxicool DD/DJ y gamas LBP/MBP/HBP, y cálculo simplificado de carga térmica." />
+  <title>🧊 Cuarto Frío 3D — Simulador 3D de flujo de aire y carga térmica</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='26' font-size='26'%3E%F0%9F%A7%8A%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="styles.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -13,7 +13,7 @@
 <body>
   <header>
     <h1>🧊 Cuarto Frío 3D</h1>
-    <p>Simulador de flujo de aire · cortinas de aire y PVC · evaporadores estándar LBP / MBP / HBP</p>
+    <p>Simulador 3D del flujo de aire · cortinas de aire y PVC · evaporadores de catálogo Lanxicool DD / DJ y gamas LBP / MBP / HBP</p>
   </header>
 
   <nav class="tabs" role="tablist" aria-label="Secciones de la aplicación">
@@ -37,10 +37,11 @@
       <h2>🧭 Vista de la simulación</h2>
       <div class="seg-control">
         <div class="seg-btns">
-          <button type="button" id="flVistaPlanta" class="activo">🗺️ Planta</button>
+          <button type="button" id="flVista3D" class="activo">🧊 3D</button>
+          <button type="button" id="flVistaPlanta">🗺️ Planta</button>
           <button type="button" id="flVistaLateral">📐 Lateral</button>
         </div>
-        <p class="hint-small" id="flVistaHint">Planta: recorrido del aire a la altura del evaporador. Lateral: corte vertical con la altura real de la mercancía y el reparto del aire en altura.</p>
+        <p class="hint-small" id="flVistaHint">3D: vista en perspectiva a escala real (arrastra para orbitar). Planta: desde arriba. Lateral: corte vertical con la altura real de la carga y el reparto del aire en altura.</p>
       </div>
 
       <h2>🎛️ Escenario</h2>
@@ -117,8 +118,9 @@
       </div>
     </aside>
 
-    <section class="flujo-stage" aria-label="Simulación de flujo de aire y temperatura">
-      <canvas id="flujoCanvas" aria-label="Simulación 2D del flujo de aire dentro del cuarto frío"></canvas>
+    <section class="flujo-stage" aria-label="Simulación 3D de flujo de aire y temperatura">
+      <div id="flujo3d" class="flujo-3d" hidden aria-label="Simulación 3D del flujo de aire dentro del cuarto frío"></div>
+      <canvas id="flujoCanvas" aria-label="Simulación 2D del flujo de aire dentro del cuarto frío (respaldo sin WebGL)"></canvas>
       <div class="flujo-hud" aria-live="off">
         <div class="flujo-stat"><span>Temperatura media</span><b id="flStatTemp">—</b></div>
         <div class="flujo-stat"><span>Uniformidad</span><b id="flStatUnif">—</b></div>
@@ -132,7 +134,7 @@
         <span class="tag tag-h" id="flTagCarga">—</span>
       </div>
       <div id="flAlert" class="flujo-alert" role="status">Ajustando simulación…</div>
-      <p class="flujo-foot" id="flujoFoot">Vista en planta a escala real · azul = frío (oscuro más frío) · naranja = calor · bloque = huella real, relleno = altura de carga.</p>
+      <p class="flujo-foot" id="flujoFoot">Vista 3D en perspectiva a escala real · azul = frío (oscuro más frío) · naranja = calor · arrastra para orbitar.</p>
     </section>
 
     <aside class="panel panel-flujo-right">
@@ -162,11 +164,12 @@
         <li><i class="clave clave-impulsion"></i><span><b>Impulsión:</b> penacho azul que sale oscuro de la boca del evaporador y se aclara al mezclarse.</span></li>
         <li><i class="clave clave-succion"></i><span><b>Succión:</b> filetes naranjas que convergen hacia la boca de retorno; el aire vuelve más cálido.</span></li>
         <li><i class="clave clave-lineas"></i><span>Líneas, flechas y partículas toman el color de la temperatura del aire que atraviesan.</span></li>
+        <li><i class="clave clave-aire"></i><span><b>Vista 3D:</b> recinto, evaporadores, carga apilada y puertas a escala real; el mapa térmico se proyecta en el suelo y el flujo se ve en altura.</span></li>
         <li><i class="clave clave-aire"></i><span><b>Cortina de aire:</b> barrera direccional en el umbral; corta ~90 % de la infiltración y aporta el calor del motor.</span></li>
         <li><i class="clave clave-pvc"></i><span><b>Cortina de PVC:</b> láminas que frenan el penacho cálido; cortan ~60–65 % de la infiltración sin consumo.</span></li>
       </ul>
 
-      <p class="warn">⚠️ Simulación CFD 2D simplificada y orientativa: no sustituye un estudio CFD ni la selección del fabricante. El flujo se calcula con un campo vectorial heurístico (chorros, recirculación, obstáculos, puerta y cortinas) sobre la planta real del cuarto.</p>
+      <p class="warn">⚠️ Simulación CFD 3D simplificada y orientativa: no sustituye un estudio CFD ni la selección del fabricante. El flujo se calcula con un campo vectorial heurístico (chorros, recirculación, obstáculos, puerta y cortinas) sobre la planta real del cuarto, y se representa en 3D con Three.js.</p>
     </aside>
   </main>
 
@@ -228,15 +231,16 @@
       </div>
       <p class="hint-small" id="puertasNota" hidden>Contáiner / Reefer: se asume una puerta frontal de 0,90 m en el testero (lado 1), según catálogo.</p>
 
-      <h2>🌀 Evaporadores (catálogo asiático)</h2>
+      <h2>🌀 Evaporadores (catálogo Lanxicool DD / DJ · PDF)</h2>
       <div class="row">
         <label for="tipoDifusor">Serie</label>
         <select id="tipoDifusor">
-          <option value="bajoperfil" selected>DD · techo bajo perfil</option>
-          <option value="biflujo">DDJ · techo doble descarga</option>
-          <option value="pared">DL · pared</option>
-          <option value="piso">DLF · piso</option>
-          <option value="tobera">DJ · tobera rotacional</option>
+          <option value="bajoperfil" selected>DD · techo bajo perfil (PDF Lanxicool)</option>
+          <option value="dj">DJ · techo baja temperatura (PDF Lanxicool)</option>
+          <option value="biflujo">DDJ · techo doble descarga (HP)</option>
+          <option value="pared">DL · pared (HP)</option>
+          <option value="piso">DLF · piso (HP)</option>
+          <option value="tobera">Tobera rotacional de techo (HP)</option>
         </select>
       </div>
       <div class="row">
@@ -248,22 +252,24 @@
         </select>
       </div>
       <div class="row">
-        <label for="hpEquipo">Referencia comercial</label>
+        <label for="hpEquipo">Modelo de catálogo</label>
         <select id="hpEquipo">
           <option value="auto" selected>Auto (según carga)</option>
-          <option value="0.5">0,5 HP</option>
-          <option value="0.75">0,75 HP</option>
-          <option value="1">1 HP</option>
-          <option value="1.5">1,5 HP</option>
-          <option value="2">2 HP</option>
-          <option value="2.5">2,5 HP</option>
-          <option value="3">3 HP</option>
-          <option value="4">4 HP</option>
-          <option value="5">5 HP</option>
-          <option value="6">6 HP</option>
-          <option value="8">8 HP</option>
-          <option value="10">10 HP</option>
-          <option value="12">12 HP</option>
+          <optgroup label="Referencias por HP (genérico)">
+            <option value="0.5">0,5 HP</option>
+            <option value="0.75">0,75 HP</option>
+            <option value="1">1 HP</option>
+            <option value="1.5">1,5 HP</option>
+            <option value="2">2 HP</option>
+            <option value="2.5">2,5 HP</option>
+            <option value="3">3 HP</option>
+            <option value="4">4 HP</option>
+            <option value="5">5 HP</option>
+            <option value="6">6 HP</option>
+            <option value="8">8 HP</option>
+            <option value="10">10 HP</option>
+            <option value="12">12 HP</option>
+          </optgroup>
         </select>
       </div>
       <p class="hint-small" id="equipoCatalogo">—</p>
@@ -375,6 +381,7 @@
   <script src="js/escena3d.js"></script>
   <script src="js/calculo.js"></script>
   <script src="js/flujo.js"></script>
+  <script src="js/flujo3d.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>

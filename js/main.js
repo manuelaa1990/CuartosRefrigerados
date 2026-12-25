@@ -302,6 +302,24 @@ function actualizarControlesDifusor() {
   if (n) n.disabled = tipo === "piso";
   const gama = document.getElementById("gamaFrio");
   if (gama) gama.title = "Gama de temperatura estándar: HBP (0 a +10 °C), MBP (−10 a 0 °C), LBP (−25 a −15 °C).";
+  // La serie DJ del PDF es solo de baja temperatura: al elegirla se fija LBP.
+  if (tipo === "dj" && gama && gama.value !== "LBP") gama.value = "LBP";
+  // La referencia comercial se repuebla con los modelos del PDF Lanxicool
+  // (DD en MBP/HBP y media temperatura en LBP; DJ en baja temperatura) o,
+  // para el resto de series, con el catálogo genérico por HP.
+  if (typeof poblarSelectEquipo === "function") poblarSelectEquipo(false);
+}
+
+/** Datos de catálogo PDF del evaporador (área, motor, presión, tiro, desescarche). */
+function textoDatosCatalogoPDF(eq) {
+  if (!eq || eq.catalogo !== "lanxicool") return "";
+  const partes = [];
+  if (eq.area) partes.push(`${fmt(eq.area, 0)} m²`);
+  if (eq.motorW) partes.push(`motor ${fmt(eq.motorW, 0)} W`);
+  if (eq.presion) partes.push(`${fmt(eq.presion, 0)} Pa`);
+  if (eq.tiroM) partes.push(`tiro ${fmt(eq.tiroM, 0)} m`);
+  if (eq.descongelacionKw) partes.push(`desescarche ${fmt(eq.descongelacionKw, 1)} kW`);
+  return partes.length ? ` · ${partes.join(" · ")}` : "";
 }
 
 function pintarPosicionesEquipos() {
@@ -315,9 +333,11 @@ function pintarPosicionesEquipos() {
   if (cat && eq) {
     const dentro = equipos.filter((u) => !u.fuera).length;
     const excedeSep = equipos[0] && equipos[0].colocacion.excedePared;
+    const fuente = eq.catalogo === "lanxicool" ? " · catálogo PDF Lanxicool" : "";
     cat.innerHTML = `<b>${eq.etiqueta}</b> · ${fmt(eq.L, 2)} × ${fmt(eq.A, 2)} × ${fmt(eq.P, 2)} m (L×A×F) · ` +
       `${eq.nFans} ventilador(es) axial(es) Ø ${Math.round(eq.D * 100)} cm · ` +
       `${fmt(eq.caudalNominal, 0)} m³/h · ${fmt(eq.capacidad, 1)} kW · ${fmt(eq.qFanReal, 0)} m³/h/vent.` +
+      textoDatosCatalogoPDF(eq) + fuente +
       (dentro < equipos.length ? ' <span class="aviso-inline">⚠️ no cabe completo en el recinto</span>' : "") +
       (excedeSep ? ' <span class="aviso-inline">⚠️ con la separación a pared pedida no cabe</span>' : "");
   } else if (cat) {

@@ -11,11 +11,11 @@ const flujo = {
   vista: { escala: 40, ox: 0, oy: 0, cx: 0, cy: 0 },
   vistaLat: null, offLat: null, clusters: [],
   visible: false, pausado: false, corriendo: false, raf: 0,
-  geoDirty: true, ajustado: false, frame: 0, t: 0,
+  modo3d: false, geoDirty: true, ajustado: false, frame: 0, t: 0,
   avisoAjuste: "", avisoHasta: 0,
   config: {
     palletsMode: "bloqueados", doorOpen: true, curtain: "ninguna",
-    fanSpeed: 1.0, fanAngle: 10, cargaTipo: "pallet", cargaCantidad: 2, vista: "planta",
+    fanSpeed: 1.0, fanAngle: 10, cargaTipo: "pallet", cargaCantidad: 2, vista: "perspectiva",
   },
   capas: { heat: true, particles: true, stream: true, arrows: true, labels: true, pallets: true },
   geo: null, grid: null, off: null, carga: null,
@@ -931,23 +931,28 @@ function enAlgunPalletFlujo(x, y) {
 function crearParticulaFlujo(inicial) {
   const geo = flujo.geo, cfg = flujo.config;
   const pol = geo.g.puntos;
+  const Hgeo = geo.H || estado.alto || 2.10;
   if (cfg.doorOpen && geo.puertas.length && Math.random() < infoCortinaFlujo().probCaliente) {
     const pu = geo.puertas[Math.floor(Math.random() * geo.puertas.length)];
     const lat = (Math.random() - 0.5) * pu.ancho * 0.9;
     const x = pu.mx + pu.ux * lat + pu.nx * 0.05;
     const y = pu.my + pu.uy * lat + pu.ny * 0.05;
+    const z = 0.12 + Math.random() * Math.min(0.55, Hgeo * 0.28);
     return {
-      x, y, vx: pu.nx * 0.25, vy: pu.ny * 0.25,
+      x, y, z, vx: pu.nx * 0.25, vy: pu.ny * 0.25, vz: 0.04,
       life: inicial ? Math.floor(Math.random() * 60) : 0,
-      maxLife: 170 + Math.random() * 90, type: "hot", t: 0.9, trail: [{ x, y }],
+      maxLife: 170 + Math.random() * 90, type: "hot", t: 0.9, seed: Math.random() * 6.28,
+      trail: [{ x, y, z }],
     };
   }
-  let x = null, y = null;
+  let x = null, y = null, z = null;
   if (flujo.salidas.length && Math.random() < 0.8) {
     const s = flujo.salidas[Math.floor(Math.random() * flujo.salidas.length)];
     const jx = (Math.random() - 0.5) * 0.25, jy = (Math.random() - 0.5) * 0.25;
     x = s.x + jx; y = s.y + jy;
     if (s.frente) { x = s.frente.x + s.frente.fx * 0.18 + jx * 0.5; y = s.frente.y + s.frente.fy * 0.18 + jy * 0.5; }
+    // el aire nace a la altura de la boca de descarga del evaporador
+    z = s.u ? clamp(s.u.bottomY + s.u.eq.A * 0.5, 0.15, Hgeo - 0.12) : null;
   }
   let tries = 0;
   while ((x === null || !puntoDentroPoligono(x, y, pol)) && tries < 40) {
@@ -958,11 +963,13 @@ function crearParticulaFlujo(inicial) {
     if (enAlgunPalletFlujo(x, y)) { x = null; }
   }
   if (x === null) { x = geo.g.centroide[0]; y = geo.g.centroide[1]; }
+  if (z === null || !Number.isFinite(z)) z = 0.3 + Math.random() * Math.max(0.2, Hgeo - 0.6);
+  z = clamp(z, 0.10, Hgeo - 0.10);
   return {
-    x, y, vx: 0, vy: 0,
+    x, y, z, vx: 0, vy: 0, vz: 0,
     life: inicial ? Math.floor(Math.random() * 140) : 0,
-    maxLife: 300 + Math.random() * 160, type: "cold", t: 0.12,
-    trail: [{ x, y }],
+    maxLife: 300 + Math.random() * 160, type: "cold", t: 0.12, seed: Math.random() * 6.28,
+    trail: [{ x, y, z }],
   };
 }
 
@@ -1010,8 +1017,13 @@ function aMundoFlujo(sx, sy) {
 }
 
 function redimensionarFlujo(forzar) {
+  if (typeof redimensionarFlujo3D === "function") redimensionarFlujo3D(forzar);
   if (!flujo.canvas) return;
   const r = flujo.canvas.getBoundingClientRect();
+  if (r.width < 20 || r.height < 20) {
+    // canvas 2D oculto (modo 3D activo): la vista 2D no se usa
+    if (flujo.modo3d) return;
+  }
   const w = Math.round(r.width || 0), h = Math.round(r.height || 0);
   if (w < 20 || h < 20) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -1063,7 +1075,16 @@ function tempEnPuntoFlujo(x, y) {
 function pasoParticulasFlujo() {
   const geo = flujo.geo, cfg = flujo.config;
   const pol = geo.poligono;
+  const G = flujo.grid;
+  const Hgeo = geo.H || estado.alto || 2.10;
   const ps = flujo.particles;
+  // altura de la pila de carga en la celda (el aire visual pasa por encima)
+  const techoCargaEn = (x, y) => {
+    if (!G || !flujo.carga) return 0;
+    const c = Math.floor((x - G.x0) / G.cell), r = Math.floor((y - G.y0) / G.cell);
+    if (c < 0 || r < 0 || c >= G.cols || r >= G.rows) return 0;
+    return G.pallet[r * G.cols + c] >= 0 ? Math.min(flujo.carga.h, Hgeo - 0.05) : 0;
+  };
   for (let k = 0; k < ps.length; k++) {
     const p = ps[k];
     p.life++;
@@ -1084,6 +1105,11 @@ function pasoParticulasFlujo() {
         p.vy = p.vy * 0.86 + v.vy * 0.14;
       }
       p.x += p.vx * DT_PART; p.y += p.vy * DT_PART;
+      // el aire cálido del umbral asciende suavemente (flotación)
+      const zc = clamp(p.z || 0.2, 0.06, Hgeo - 0.08);
+      const vz = (p.vz || 0) * 0.96 + (p.warmRise === undefined ? 0.035 : 0.0015);
+      p.vz = clamp(vz, -0.05, 0.09);
+      p.z = clamp(zc + p.vz * DT_PART, 0.06, Math.max(0.2, Hgeo * 0.72));
       if (p.life > p.maxLife || !puntoDentroPoligono(p.x, p.y, pol) ||
           (cortina === "aire" && p.life > 46) || (cortina === "pvc" && p.life > 60)) {
         ps[k] = crearParticulaFlujo(false);
@@ -1100,6 +1126,33 @@ function pasoParticulasFlujo() {
         nx = p.x; ny = p.y;
       }
       p.x = nx; p.y = ny;
+      // altura visual (3D): nace en la boca de descarga, se acerca a la boca de
+      // retorno y serpentea en la zona ocupada; nunca atraviesa la carga apilada
+      let zTar = clamp(Hgeo * 0.42 + 0.16 * Math.sin(p.life * 0.021 + (p.seed || 0)), 0.2, Hgeo - 0.2);
+      for (const s of flujo.salidas) {
+        if (s.u && Math.hypot(p.x - s.x, p.y - s.y) < s.r * 1.9) {
+          zTar = s.u.bottomY + s.u.eq.A * 0.5;
+          break;
+        }
+      }
+      for (const s of flujo.succiones) {
+        if (Math.hypot(p.x - s.x, p.y - s.y) < Math.max(0.55, s.r * 1.7)) {
+          // la succión tira del aire hacia la altura del equipo
+          const uCerca = geo.equipos.reduce((best, u) => {
+            const d = Math.hypot(u.x - s.x, u.z - s.y);
+            return !best || d < best.d ? { u, d } : best;
+          }, null);
+          if (uCerca && uCerca.d < 0.9) zTar = uCerca.u.bottomY + 0.10;
+          break;
+        }
+      }
+      const z0 = p.z === undefined ? zTar : p.z;
+      p.vz = (p.vz || 0) * 0.93 + (zTar - z0) * 0.018 + (Math.random() - 0.5) * 0.012;
+      p.vz = clamp(p.vz, -0.11, 0.11);
+      let z1 = z0 + p.vz * DT_PART;
+      const topCarga = techoCargaEn(p.x, p.y);
+      if (topCarga > 0 && z1 < topCarga + 0.04) { z1 = topCarga + 0.04; p.vz = Math.max(0, p.vz); }
+      p.z = clamp(z1, 0.06, Hgeo - 0.08);
       if (p.life > 40 && flujo.succiones.length) {
         let reciclar = false;
         for (const s of flujo.succiones) {
@@ -1112,7 +1165,7 @@ function pasoParticulasFlujo() {
     // color según la temperatura local del aire: azul (frío) → naranja (calor)
     p.t = clamp(muestrearTempFlujo(p.x, p.y, flujo.grid.temp, 0), 0, 1);
     const tr = p.trail;
-    tr.push({ x: p.x, y: p.y });
+    tr.push({ x: p.x, y: p.y, z: p.z === undefined ? 0.5 : p.z });
     if (tr.length > 26) tr.shift();
   }
 }
@@ -2025,9 +2078,19 @@ function dibujarEscalaAlturaFlujo(ctx) {
    ============================================================ */
 function textoPieVistaFlujo() {
   if (flujo.config.vista === "lateral") {
+    if (flujo.modo3d) {
+      return "Vista 3D lateral (corte vertical a lo largo del eje mayor) · arrastra para orbitar · chorro frío a techo, paso sobre la carga, descenso y retorno · azul = frío · naranja = calor.";
+    }
     return "Vista lateral (corte vertical) · altura real de la mercancía y reparto del aire en altura: chorro frío a techo, paso sobre la carga, descenso y retorno · azul = frío · naranja = calor.";
   }
-  return "Vista en planta a escala real · azul = frío (oscuro más frío) · naranja = calor · bloque = huella real, relleno = altura de carga.";
+  if (flujo.config.vista === "planta") {
+    return flujo.modo3d
+      ? "Vista 3D desde arriba a escala real · bloque = huella real y altura de carga apilada · azul = frío (oscuro más frío) · naranja = calor."
+      : "Vista en planta a escala real · azul = frío (oscuro más frío) · naranja = calor · bloque = huella real, relleno = altura de carga.";
+  }
+  return flujo.modo3d
+    ? "Vista 3D en perspectiva a escala real · arrastra para orbitar, rueda para zoom · azul = frío · naranja = calor · bloque = carga real apilada."
+    : "Vista en planta a escala real (3D no disponible en este navegador) · azul = frío (oscuro más frío) · naranja = calor · bloque = huella real, relleno = altura de carga.";
 }
 
 function datosLateralesFlujo() {
@@ -2054,7 +2117,7 @@ function infoLateralFlujo(d) {
     const s = (d.axisX ? u.x : u.z) - d.minS;
     const y0 = u.bottomY !== undefined ? u.bottomY : Math.max(0.05, d.H - 0.14 - eq.A);
     const alto = eq.tipo === "tobera" ? eq.A * 0.55 : eq.A;
-    const esTecho = eq.tipo === "bajoperfil" || eq.tipo === "biflujo";
+    const esTecho = eq.tipo === "bajoperfil" || eq.tipo === "dj" || eq.tipo === "biflujo";
     const dir = eq.tipo === "tobera" || eq.tipo === "piso" ? 0 : ((d.axisX ? fx : fy) >= 0 ? 1 : -1);
     equipos.push({ s, dir, ext, y0, alto, u, eq, techo: esTecho });
   }
@@ -2510,6 +2573,11 @@ function dibujarFlujoLateral(ctx, W, Hp) {
 }
 
 function dibujarFlujo() {
+  // Simulación representada en 3D real (Three.js) cuando WebGL está disponible
+  if (flujo.modo3d && typeof dibujarFlujo3D === "function") {
+    dibujarFlujo3D();
+    return;
+  }
   const ctx = flujo.ctx, W = flujo.w, H = flujo.h;
   if (!ctx || !W || !H) return;
   ctx.setTransform(flujo.dpr, 0, 0, flujo.dpr, 0, 0);
@@ -2525,7 +2593,7 @@ function dibujarFlujo() {
     ctx.fillText("Pulsa «Ajustar a la planta actual» para iniciar la simulación", W / 2, H / 2);
     return;
   }
-  if (flujo.config.vista === "lateral") {
+  if (flujo.config.vista === "lateral" && !flujo.modo3d) {
     dibujarFlujoLateral(ctx, W, H);
     return;
   }
@@ -2888,6 +2956,9 @@ function tickFlujo() {
     if (flujo.frame % 5 === 0) calcularMetricasFlujo();
     dibujarFlujo();
     if (flujo.frame % 12 === 0) actualizarHUD();
+  } else if (flujo.modo3d && typeof renderFlujo3D === "function") {
+    // en pausa la física no avanza, pero la órbita 3D y los ventiladores siguen vivos
+    renderFlujo3D();
   }
   flujo.raf = requestAnimationFrame(tickFlujo);
 }
@@ -2897,6 +2968,7 @@ function activarFlujo(visible) {
   flujo.visible = !!visible;
   if (!flujo.canvas) return;
   if (visible) {
+    if (typeof redimensionarFlujo3D === "function") redimensionarFlujo3D(true);
     redimensionarFlujo(true);
     if (!flujo.ajustado || flujo.geoDirty) {
       try {
@@ -2920,10 +2992,13 @@ function initFlujo() {
   flujo.canvas = document.getElementById("flujoCanvas");
   if (!flujo.canvas) return;
   flujo.ctx = flujo.canvas.getContext("2d");
+  // Simulación 3D real con Three.js (si WebGL no está disponible queda el respaldo 2D)
+  if (typeof initFlujo3D === "function") initFlujo3D();
   redimensionarFlujo(true);
 
   if (typeof ResizeObserver !== "undefined") {
     new ResizeObserver(() => {
+      if (flujo.modo3d) { redimensionarFlujo3D(); return; }
       redimensionarFlujo();
       if (flujo.visible && flujo.geo) { calcularVistaFlujo(); dibujarFlujo(); }
     }).observe(flujo.canvas);
@@ -2965,15 +3040,26 @@ function initFlujo() {
     });
   });
 
-  const vistas = { flVistaPlanta: "planta", flVistaLateral: "lateral" };
+  // Vistas del simulador: 3D en perspectiva (principal), planta cenital y corte lateral.
+  const vistas = { flVista3D: "perspectiva", flVistaPlanta: "planta", flVistaLateral: "lateral" };
+  const pistasVista = {
+    perspectiva: "3D: vista en perspectiva a escala real (arrastra para orbitar, rueda para hacer zoom).",
+    planta: "Planta 3D: vista cenital a escala real del recinto, los evaporadores y la carga.",
+    lateral: "Lateral 3D: corte vertical a lo largo del eje mayor con la altura real de la carga y del flujo.",
+  };
   Object.keys(vistas).forEach((id) => {
     click(id, () => {
-      if (flujo.config.vista === vistas[id]) return;
+      const yaActiva = flujo.config.vista === vistas[id];
       flujo.config.vista = vistas[id];
       marcarBotonesFlujo(Object.keys(vistas), id);
-      calcularVistaFlujo();
+      const hintV = document.getElementById("flVistaHint");
+      if (hintV && flujo.modo3d) hintV.textContent = pistasVista[vistas[id]] || "";
+      // en 3D volver a pulsar la vista activa reencuadra la cámara (deshace la órbita)
+      if (flujo.modo3d && typeof setVistaFlujo3D === "function") setVistaFlujo3D(vistas[id]);
       const foot = document.getElementById("flujoFoot");
       if (foot) foot.textContent = textoPieVistaFlujo();
+      if (yaActiva) return;
+      calcularVistaFlujo();
       if (flujo.visible) { dibujarFlujo(); actualizarHUD(); }
     });
   });
@@ -3072,7 +3158,15 @@ function initFlujo() {
   marcarBotonesFlujo(["flPalletsEsp", "flPalletsBloq"], "flPalletsBloq");
   marcarBotonesFlujo(["flDoorOpen", "flDoorClosed"], "flDoorOpen");
   marcarBotonesFlujo(Object.keys(cortinas), "flCurtainNone");
-  marcarBotonesFlujo(Object.keys(vistas), "flVistaPlanta");
+  {
+    const activaVista = flujo.config.vista === "lateral" ? "flVistaLateral"
+      : (flujo.config.vista === "perspectiva" ? "flVista3D" : "flVistaPlanta");
+    marcarBotonesFlujo(Object.keys(vistas), activaVista);
+    const hintV = document.getElementById("flVistaHint");
+    if (hintV && !flujo.modo3d) {
+      hintV.textContent = "3D no disponible: se muestra la simulación 2D a escala real en planta y corte lateral.";
+    }
+  }
   marcarBotonesFlujo(["flFanLow", "flFanMed", "flFanHigh"], "flFanMed");
   {
     const hint = document.getElementById("flCurtainHint");

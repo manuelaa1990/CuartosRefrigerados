@@ -2,8 +2,8 @@
 
 App web interactiva para cuartos fríos con dos secciones:
 
-- **🌬️ Simulación de flujo de aire (sección principal)**: vista en planta y **vista lateral (corte vertical)** con la altura real de la mercancía, mapa térmico, chorro frío, retorno, infiltración por puerta y **cortinas de aire / PVC**.
-- **🧮 Cálculo de carga térmica (submenú simplificado)**: recinto **cuarto frío aislado / contáiner / reefer**, formas estándar con medidas en **centímetros**, puertas, cálculo de carga, espesor de aislamiento y selección del evaporador con **catálogo asiático por HP y gama (LBP / MBP / HBP)**, más un **visor 3D en tiempo real** (Three.js) con ventiladores axiales realistas.
+- **🌬️ Simulación de flujo de aire (sección principal)**: **3D real a escala** con Three.js (recinto, evaporadores, carga apilada, puertas y cortinas), con vistas **3D en perspectiva (orbital), Planta y Lateral (corte vertical)** y respaldo 2D si no hay WebGL; mapa térmico, chorro frío, retorno, infiltración por puerta y **cortinas de aire / PVC**.
+- **🧮 Cálculo de carga térmica (submenú simplificado)**: recinto **cuarto frío aislado / contáiner / reefer**, formas estándar con medidas en **centímetros**, puertas, cálculo de carga, espesor de aislamiento y selección del evaporador con **catálogo Lanxicool de las tablas PDF (series DD y DJ)** y series genéricas por HP, más un **visor 3D en tiempo real** (Three.js) con ventiladores axiales realistas.
 
 Sitio publicado: https://manuelaa1990.github.io/CuartosRefrigerados/
 
@@ -11,9 +11,11 @@ Sitio publicado: https://manuelaa1990.github.io/CuartosRefrigerados/
 
 ### 🌬️ Sección principal: simulación de flujo de aire
 
-- **Dos vistas del mismo escenario**:
-  - **🗺️ Planta**: recorrido del aire a la altura del evaporador, con mapa térmico, chorro frío, succión, líneas de corriente, partículas y bloques de mercancía con su huella real.
-  - **📐 Lateral**: corte vertical a lo largo del eje mayor del recinto con la **altura real de la mercancía** (capas apiladas), paso libre sobre la carga, **chorro frío a techo**, descenso por la pared opuesta, retorno cálido por el suelo y estado de la cortina en la puerta. Cotas de H, altura de carga y paso libre.
+- **Tres vistas del mismo escenario 3D** (Three.js, arrastra para orbitar y usa la rueda para zoom):
+  - **🧊 3D (perspectiva)**: recinto, evaporadores con sus ventiladores girando, carga apilada a altura real, puertas (hoja cerrada o abierta), cortinas de aire / PVC y flujo en el volumen; el mapa térmico se proyecta en el suelo y las partículas, líneas de corriente, flechas y chorros vuelan en altura.
+  - **🗺️ Planta**: vista cenital del recinto a escala real con evaporadores, huella de la carga, mapa térmico, chorros, succión, flechas y partículas.
+  - **📐 Lateral**: corte vertical a lo largo del eje mayor con la **altura real de la mercancía** (capas apiladas), paso libre sobre la carga, **chorro frío a techo**, descenso por la pared opuesta, retorno cálido y puerta con su cortina.
+  - *Respaldo 2D*: si el navegador no tiene WebGL se muestran el mapa 2D en planta y el corte lateral con la misma física.
 - **Tipo de carga y altura**: pallet EUR 1,20 × 0,80 × 1,05 m, cesta 600×400×180, cesta 400×300×150 o caja 600×400×300; la cantidad apilada define la altura de carga (se compara con H; ≥ 82 % de H la carga tapa el techo y bloquea el barrido superior).
 - **Escenario editable**: carga *Bloqueados / Espaciados*, puerta *Abierta / Cerrada*, **cortina en puerta** (*Sin cortina / Aire / PVC*), velocidad del ventilador (baja/media/alta) y ángulo de descarga.
 - **Cortinas en puerta con efecto térmico**:
@@ -31,10 +33,14 @@ Sitio publicado: https://manuelaa1990.github.io/CuartosRefrigerados/
   - **Contáiner** (20 pies / 40 pies HC) y **Reefer** (20 pies / 40 pies HC): se asumen las **dimensiones interiores estándar**, el **aislamiento de poliuretano inyectado (100–120 mm)** y una **puerta frontal de 0,90 m en el testero**, según catálogo.
 - **Formas estándar con botones**: **Rectángulo**, **Trapecio** (largo, ancho, ancho del lado menor) y **Forma en L** (largo, ancho, brazos horizontal y vertical). Las medidas se ingresan en centímetros (largo, ancho, alto H).
 - **Puertas por pared** (lado y posición en metros) en cuarto aislado; en contáiner/reefer se usa la puerta frontal estándar.
-- **Evaporadores (catálogo asiático)**:
-  - Series: **DD** (techo bajo perfil), **DDJ** (techo doble descarga), **DL** (pared), **DLF** (piso) y **DJ** (tobera rotacional).
-  - **Gama de temperatura**: **HBP** (0 a +10 °C, conservación), **MBP** (−10 a 0 °C, refrigeración) y **LBP** (−25 a −15 °C, congelación).
-  - **Referencia comercial en HP**: 0,5 a 12 HP (o *Auto* según la carga), con modelo, dimensiones y nº de ventiladores axiales de catálogo.
+- **Evaporadores (catálogo Lanxicool de tablas PDF + series genéricas)**:
+  - **Series del catálogo PDF**:
+    - **DD · techo bajo perfil**: *TABLA EVAPORADORES SERIE DD (MBP).pdf* (30 modelos DD-1.4/7 … DD-105.0/600, 1,4–105 kW, 7–600 m², 1–4 ventiladores Ø300–650 mm, caudal, presión, motor, tiro y desescarche de tabla) en HBP/MBP; en LBP se usa la serie DD de media temperatura de *tabla evap chinitos-1.pdf* (16 modelos DD-1.4/7 … DD-63/360, 1,4–63 kW).
+    - **DJ · techo baja temperatura**: *tabla evap chinitos-1.pdf*, Tabla 2 (15 modelos DJ-1.9/12 … DJ-47/300, 1,9–46,5 kW, 2–4 ventiladores Ø350–600 mm, tiro 8–20 m y desescarche eléctrico de bobina/bandeja). Al elegir DJ la gama se fija en **LBP**.
+    - Cada modelo lleva su **referencia comercial** (p. ej. `DD-8.0/40`, `DD-44/250`, `DJ-26/170`), capacidad, superficie de refrigeración, caudal, nº y diámetro de ventiladores, presión, motor y tiro de la tabla; las dimensiones exteriores (L×A×F) se derivan a escala real a partir del diámetro y nº de ventiladores y del perfil (estándar / alto / conducto).
+  - **Series genéricas por HP** (para el resto): **DDJ** (techo doble descarga), **DL** (pared), **DLF** (piso) y **tobera rotacional** de techo; referencia en HP de 0,5 a 12 HP.
+  - **Gama de temperatura**: **HBP** (0 a +10 °C, conservación), **MBP** (−10 a 0 °C, refrigeración) y **LBP** (−25 a −15 °C, congelación). La capacidad del catálogo PDF se ajusta por gama solo cuando la tabla no corresponde a la gama elegida.
+  - **Selector de modelo**: *Auto* elige el modelo más pequeño del catálogo activo que cubre caudal y carga; también se puede forzar cualquier referencia de la tabla.
   - **Separación a la pared** en escalas de **10 cm** (10–50 cm) y **separación lateral / entre equipos** en escalas de **20 cm** (20–120 cm). La fila de evaporadores se **adosa a una pared larga** a la separación pedida (medida desde el respaldo del equipo, no se centra en el ancho), con los equipos orientados hacia el interior y las medidas reales de catálogo; entre equipos y a los testeros se respeta la separación lateral. En plantas irregulares (trapecio, L) se elige la ubicación que cumple la separación a pared con el menor alejamiento y se prefiere la pared más alejada de las puertas; si no cabe, se coloca centrada y se muestra la separación efectiva con aviso. Los equipos de pared (DL) se apoyan en la pared más larga que los admita.
 - **Cálculo instantáneo** al cambiar cualquier parámetro: resultados en **W, kW, BTU/h, TR y kcal/h**, espesor recomendado, caudal, modelo de evaporador, ubicación y avisos.
 - **Visor 3D sincronizado**: cuarto, puertas (0,90 m en contáiner/reefer), evaporadores asiáticos con **ventilador axial realista** (rotor de 5 aspas inclinadas, buje, estator, aro difusor y rejilla) girando según la velocidad; el equipo reefer se dibuja como caja con rejilla y ventilador. Rotación con el mouse, zoom con la rueda, auto-rotación con **R** y botón **🎯 Centrar vista**.
@@ -45,7 +51,7 @@ Sitio publicado: https://manuelaa1990.github.io/CuartosRefrigerados/
 1. Clona el repo o descarga los archivos.
 2. Abre `index.html` en un navegador moderno (requiere internet: Three.js se carga desde CDN).
 3. La app abre en **Simulación de flujo de aire** con un cuarto aislado de 7,10 × 3,30 × 2,10 m.
-4. Cambia carga, puerta, cortina, ventilador o ángulo y compara el diagnóstico; alterna entre vista **Planta** y **Lateral**.
+4. Cambia carga, puerta, cortina, ventilador o ángulo y compara el diagnóstico; alterna entre las vistas **3D**, **Planta** y **Lateral** (en 3D arrastra para orbitar y usa la rueda para zoom).
 5. Entra a **🧮 Cálculo de carga térmica** para definir el recinto (aislado, contáiner o reefer), la forma en cm, las puertas, las condiciones, el aislamiento y el evaporador. Al volver al simulador, el flujo se ajusta solo al nuevo cuarto.
 
 ### Publicar en GitHub Pages
@@ -66,24 +72,27 @@ El repo ya está publicado en `https://manuelaa1990.github.io/CuartosRefrigerado
 | Seguridad | porcentaje indicado sobre la carga total |
 | Espesor recomendado | `e = λ·ΔT / 9 W/m²`, redondeado a múltiplos de 25 mm (50–300 mm) |
 | Caudal de aire | `Q / (ρ·cp·ΔT aire)` repartido entre los equipos de catálogo colocados dentro de la planta |
-| Evaporador | catálogo asiático por serie, gama (HBP/MBP/LBP) y HP (0,5–12 HP): capacidad, caudal, nº de ventiladores y diámetro de catálogo, con factores de capacidad y caudal por gama |
+| Evaporador | catálogo real Lanxicool (PDF): serie DD MBP (30 modelos, 1,4–105 kW), DD media temperatura (16 modelos) en LBP y serie DJ baja temperatura (15 modelos, solo LBP); para DDJ/DL/DLF/tobera, catálogo genérico por HP (0,5–12 HP) con factores de capacidad y caudal por gama. La capacidad del PDF se escala por gama si no coincide con la de la tabla; las medidas exteriores se derivan de nº y diámetro de ventiladores y perfil |
 | Colocación | colocación automática a escala real (equipos de catálogo y sala en metros): la fila se adosa a una pared larga a la separación pedida 10–50 cm (pasos de 10 cm, medida desde el respaldo) y se orienta hacia el interior; separación lateral/entre equipos y a testeros de 20–120 cm (pasos de 20 cm); en trapecio/L se busca la posición que cumple la separación a pared con el menor alejamiento y se prefiere la pared más alejada de las puertas; los equipos de pared (DL) se apoyan en la pared más larga que los admita; si no cabe se centra, se informa de la separación efectiva y se avisa si queda fuera |
 | Alcance (throw) | heurística por tipo de difusor y velocidad (estimación, no dato de fabricante) |
 | Capacidad útil | 160 kg/m³ de volumen |
 
 ### Limitaciones (cálculo orientativo)
 
-- El catálogo de evaporadores es una **referencia comercial aproximada** de modelos asiáticos estándar (DD/DDJ/DL/DLF/DJ por HP y gama): no sustituye la ficha técnica ni la selección del fabricante.
+- El catálogo de evaporadores DD y DJ reproduce las **tablas PDF de Lanxicool** cedidas (capacidad, caudal, ventiladores, motor, tiro, desescarche y superficie); las **cotas exteriores L×A×F son estimadas** a partir del diámetro/nº de ventiladores y del perfil (estándar, alto o conducto), porque las tablas no traen medidas de carcasa. Las series DDJ/DL/DLF/tobera son una referencia genérica por HP. Verifica medidas y prestaciones con la ficha técnica del fabricante antes de comprar.
 - Las medidas de contáiner y reefer son interiores de catálogo y el aislamiento es el estándar asumido; verifica el modelo real antes de comprar.
 - No modela respiración de frutas/verduras, apertura de puertas, radiación solar ni ganancias por suelo/cielo raso.
 - La infiltración usa 0.5 renovaciones/hora fijas; ajústalo en tu caso real.
 - El alcance del difusor es una aproximación: usa la ficha técnica del fabricante.
 - **Verifica con software especializado (CoolPack, Bitzer, Danfoss) y la normativa local antes de comprar equipos.**
 
-## 🌬️ Simulación de flujo de aire
+## 🌬️ Simulación de flujo de aire 3D
 
-Simulación 2D en la planta real (metros) con **vista lateral** para el reparto en altura, pensada para comparar escenarios y entender el comportamiento del aire:
+Simulación **3D** representada con Three.js a escala real del cuarto (metros) y **vista lateral** para el reparto en altura, pensada para comparar escenarios y entender el comportamiento del aire. La física se calcula sobre la planta real y se eleva al volumen del recinto:
 
+- **Mundo 3D**: planta en ejes (X, Z) y altura en Y; el recinto se dibuja con suelo, techo translúcido, muros y aristas a escala, los **evaporadores del catálogo** (mismos modelos y ventiladores axiales girando que en el visor de cálculo), la **carga apilada** como pallets con su huella y altura reales, y las **puertas** (hoja cerrada o abierta, cortina de aire con rejilla y lámina direccional, cortina de PVC con láminas flexibles). El **mapa térmico** de la grilla se proyecta como textura sobre el suelo; las partículas, estelas, líneas de corriente, flechas y chorros fríos vuelan a la altura del evaporador, pasan por encima de la carga, descienden y retornan a la succión (anillos cálidos).
+- **Vistas**: `🧊 3D` (perspectiva orbital con arrastre/zoom, por defecto), `🗺️ Planta` (cenital) y `📐 Lateral` (corte vertical de frente al eje mayor); el encuadre se adapta al tamaño del recinto y al lienzo. Si WebGL falla se usa el **respaldo 2D** (planta + corte lateral).
+- **Etiquetas 3D** (capa *Etiquetas y cotas*): cada evaporador muestra su referencia y medidas exteriores reales (L×A×F) sobre él, y el recinto su cota L×W×H sobre el techo; el resto de capas (mapa térmico, partículas, líneas, flechas, pallets) se encienden y apagan igual que en 2D.
 - **Malla**: se genera una grilla adaptativa sobre el polígono de la planta (~68 celdas en el eje mayor). Cada celda guarda temperatura, velocidad, calor de la fuente y peso de chorro frío.
 - **Campo de velocidad**: giro horario generado por los ventiladores (perfil más lento en el ojo y en las esquinas, refuerzo Coanda cerca de paredes y techo), chorro de descarga frontal por equipo (alcance según ángulo, velocidad y obstrucción por pallets), difusión radial para toberas y equipos de piso, y zonas de succión en la parte trasera de cada evaporador.
 - **Modelo térmico**: advección/difusión de temperatura en la grilla, inyección de frío a lo largo del chorro, recirculación por el serpentín (eficacia según velocidad de ventilador, ángulo de descarga, Coanda y pallets), fuentes de calor repartidas por área (paredes, pallets y puerta abierta) y puerta con infiltración concentrada en el umbral, atenuada por la cortina.
@@ -105,21 +114,21 @@ Simulación 2D en la planta real (metros) con **vista lateral** para el reparto 
   - *Escala térmica*: `t = (T − Tsup) / (Text − Tsup)` se reparte en azul noche (0, lo más frío) → azul → azul claro (0,62) → naranja (0,84) → naranja intenso (1, exterior).
   - *Impulsión*: penacho azul oscuro en la boca del evaporador que se aclara hacia el final del alcance, con pulsos animados y flechas; si la carga tapa el techo, el penacho se corta en el primer bloque.
   - *Succión*: halo cálido y filetes naranjas que convergen hacia la boca de retorno.
-  - *En planta*: el mapa térmico se dibuja sobre la grilla, con partículas, líneas de corriente y flechas coloreadas por temperatura.
-  - *En lateral*: el mapa térmico se proyecta en el corte vertical y las partículas se ven viajar por el techo y volver por el suelo; la puerta muestra la cortina de aire (banda verde), la de PVC (láminas violetas) o el penacho naranja sin cortina.
+  - *Representación 3D*: el mapa térmico se proyecta sobre el suelo; los chorros fríos son conos azules aditivos desde la boca de descarga; las partículas y sus estelas, las líneas de corriente y las flechas del campo vectorial se elevan a la altura del flujo (boca del evaporador, paso sobre la carga, retorno) y se colorean con la paleta térmica viva; los anillos naranjas pulsan en los puntos de succión.
+  - *Representación 2D (respaldo / vistas de planta y lateral)*: el mapa térmico se dibuja sobre la grilla con partículas, líneas de corriente y flechas coloreadas por temperatura; en el lateral el mapa térmico se proyecta en el corte vertical, la puerta muestra la cortina de aire (banda verde), la de PVC (láminas violetas) o el penacho naranja sin cortina.
 
-**Resultados esperados de referencia** (cuarto aislado rectangular 7,10 × 3,30 m, H 2,10 m, 2 × DD-0,5 HP HBP adosados a pared a 30 cm y 60 cm entre equipos, Tint 2 °C / Text 30 °C, puerta abierta):
+**Resultados esperados de referencia** (cuarto aislado rectangular 7,10 × 3,30 m, H 2,10 m, 2 × DD-1.4/7 del catálogo PDF en gama HBP adosados a pared a 30 cm y 60 cm entre equipos, Tint 2 °C / Text 30 °C, puerta abierta):
 
 | Escenario | T media | Uniformidad | Cortocircuito | Zonas muertas |
 |---|---|---|---|---|
-| Por defecto: pallet ×2 (2,10 m = 100 % H, tapa), bloqueados, sin cortina, 100 %, 10° | ≈ 5,3 °C | 64 % | medio (28 %) | severas (94 %) |
-| Optimizado con cortina de aire: pallet ×1 (1,05 m = 50 % H), espaciados, ventilador alta, −5° | ≈ 0,9 °C | 85 % | bajo (0 %) | moderadas (27 %) |
-| Optimizado con cortina de PVC | ≈ 1,0 °C | 85 % | bajo (3 %) | moderadas (27 %) |
-| Mismo óptimo sin cortina | ≈ 2,7 °C | 68 % | bajo (5 %) | moderadas (26 %) |
-| Óptimo con pallet ×2 (2,10 m, tapa el techo) y cortina de aire | ≈ 1,7 °C | 85 % | bajo (7 %) | moderadas (52 %) |
-| Óptimo con cesta 600×400 ×6 (1,08 m = 51 % H) y cortina de aire | ≈ 0,8 °C | 86 % | bajo (0 %) | moderadas (29 %) |
+| Por defecto: pallet ×2 (2,10 m = 100 % H, tapa), bloqueados, sin cortina, 100 %, 10° | ≈ 5,7 °C | 62 % | medio (29 %) | severas (94 %) |
+| Optimizado con cortina de aire: pallet ×1 (1,05 m = 50 % H), espaciados, ventilador alta, −5° | ≈ 2,3 °C | 75 % | bajo (0 %) | moderadas (27 %) |
+| Optimizado con cortina de PVC | ≈ 1,6 °C | 80 % | bajo (3 %) | moderadas (26 %) |
+| Mismo óptimo sin cortina | ≈ 2,3 °C | 72 % | bajo (5 %) | moderadas (24 %) |
+| Óptimo con pallet ×2 (2,10 m, tapa el techo) y cortina de aire | ≈ 1,5 °C | 84 % | bajo (7 %) | moderadas (51 %) |
+| Óptimo con cesta 600×400 apilada (94 % H) y cortina de aire | ≈ 1,6 °C | 84 % | bajo (7 %) | moderadas (38 %) |
 
-> Es un **modelo orientativo de ingeniería simplificada** (sin CFD 3D, sin humedad ni cargas latentes): sirve para comparar configuraciones y justificar buenas prácticas, no sustituye una simulación CFD ni el diseño del fabricante.
+> Es un **modelo orientativo de ingeniería simplificada** (flujo 3D: campo vectorial heurístico sobre la planta real elevado al volumen del recinto, sin CFD Navier-Stokes completo ni humedad): sirve para comparar configuraciones y justificar buenas prácticas, no sustituye una simulación CFD ni el diseño del fabricante.
 
 ## 🗂️ Estructura
 
@@ -127,9 +136,10 @@ Simulación 2D en la planta real (metros) con **vista lateral** para el reparto 
 index.html          Estructura de la interfaz (pestaña de flujo principal y cálculo térmico como submenú)
 styles.css          Tema y maquetación (3 columnas, responsive)
 js/nucleo.js        Constantes, estado, recintos estándar, formas en cm, geometría y solver de distancias
-js/difusores.js     Catálogo asiático (series, gamas, HP), separaciones 10/20 cm, colocación y modelos 3D con ventilador axial
-js/escena3d.js      Visor Three.js (cuarto, puertas, difusores/rotores, reefer, etiquetas)
+js/difusores.js     Catálogo Lanxicool PDF (DD / DJ), series genéricas por HP, separaciones 10/20 cm, colocación y modelos 3D con ventilador axial
+js/escena3d.js      Visor Three.js del cálculo (cuarto, puertas, difusores/rotores, reefer, etiquetas)
 js/calculo.js       Carga térmica simplificada, evaporador de catálogo y pintado de resultados
-js/flujo.js         Simulación de flujo (planta y lateral), cortinas aire/PVC, mapa térmico y métricas
+js/flujo.js         Física del flujo (grilla, campo, térmica, partículas, líneas), cortinas aire/PVC, HUD y dibujo 2D de respaldo
+js/flujo3d.js       Simulación de flujo 3D real con Three.js (recinto, evaporadores, carga, puertas/cortinas, mapa térmico, chorros, partículas y órbitas)
 js/main.js          Lectura de inputs en cm, recintos, formas, puertas, pestañas y eventos
 ```

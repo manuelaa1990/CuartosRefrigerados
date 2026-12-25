@@ -10,9 +10,10 @@ const CALOR_PERSONA = 270;      // W por persona
 const ACH_INFILTRACION = 0.5;   // renovaciones de aire por hora (asumido)
 const Q_MAX_PARED = 9;          // W/m² objetivo para espesor recomendado
 
-const THROW_K = { bajoperfil: 10, biflujo: 8, pared: 10, piso: 7, tobera: 12 };
+const THROW_K = { bajoperfil: 10, dj: 9, biflujo: 8, pared: 10, piso: 7, tobera: 12 };
 const ETIQ_DIFUSOR = {
-  bajoperfil: "Unit cooler techo estándar · catálogo DL/DD/DJ",
+  bajoperfil: "Unit cooler techo DD · catálogo Lanxicool (PDF)",
+  dj: "Unit cooler techo DJ · baja temperatura (PDF Lanxicool)",
   biflujo: "Unit cooler techo · doble descarga",
   pared: "Unit cooler de pared",
   piso: "Evaporador de piso",
