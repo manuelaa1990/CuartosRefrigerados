@@ -23,7 +23,7 @@ const flujo3d = {
   particulas: null, estelas: null, lineas: null, flechas: null,
   rotores: [], anillos: [], chorros: [],
   ultimo: 0,
-  _abajo: null, _arriba: null, _dummy: null, _color: null, _q: null,
+  _abajo: null, _arriba: null, _dummy: null, _color: null, _q: null, _puntoTex: null,
 };
 
 /* ---------- inicialización / respaldo 2D ---------- */
@@ -62,11 +62,11 @@ function initFlujo3D() {
 
   try {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setClearColor(0x070d1b, 1);
+    renderer.setClearColor(0xf2f6fb, 1);
     renderer.domElement.setAttribute("aria-label", "Simulación 3D del flujo de aire dentro del cuarto frío");
 
     scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x070d1b);
+    scene.background = new THREE.Color(0xf2f6fb);
 
     camera = new THREE.PerspectiveCamera(48, 1.6, 0.05, 300);
     camera.position.set(7, 6, 9);
@@ -84,13 +84,13 @@ function initFlujo3D() {
     flujo3d.usuarioMovio = false;
     controls.addEventListener("start", () => { flujo3d.usuarioMovio = true; });
 
-    scene.add(new THREE.AmbientLight(0xffffff, 0.62));
-    const hemi = new THREE.HemisphereLight(0xbfe3ff, 0x0a1120, 0.5);
+    scene.add(new THREE.AmbientLight(0xffffff, 0.72));
+    const hemi = new THREE.HemisphereLight(0xffffff, 0xd5e2f0, 0.56);
     scene.add(hemi);
-    const dir = new THREE.DirectionalLight(0xffffff, 0.92);
+    const dir = new THREE.DirectionalLight(0xffffff, 0.86);
     dir.position.set(7, 12, 8);
     scene.add(dir);
-    const rim = new THREE.DirectionalLight(0x38bdf8, 0.55);
+    const rim = new THREE.DirectionalLight(0x93c5fd, 0.38);
     rim.position.set(-9, 5, -7);
     scene.add(rim);
   } catch (err) {
@@ -322,7 +322,8 @@ function crearSpriteEtiquetaFlujo3D(texto, colorHex, anchoM) {
   const canvas = document.createElement("canvas");
   canvas.width = 512; canvas.height = 96;
   const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "rgba(7,13,27,0.78)";
+  // tarjeta blanca con borde de color, legible sobre el lienzo claro
+  ctx.fillStyle = "rgba(255,255,255,0.94)";
   const r = 20;
   ctx.beginPath();
   ctx.moveTo(r, 6); ctx.lineTo(512 - r, 6); ctx.quadraticCurveTo(506, 6, 506, 6 + r);
@@ -332,9 +333,9 @@ function crearSpriteEtiquetaFlujo3D(texto, colorHex, anchoM) {
   ctx.closePath();
   ctx.fill();
   ctx.strokeStyle = colorHex;
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 4;
   ctx.stroke();
-  ctx.font = "bold 38px system-ui, sans-serif";
+  ctx.font = "bold 38px 'Segoe UI', system-ui, sans-serif";
   ctx.fillStyle = colorHex;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -354,7 +355,23 @@ function crearSpriteEtiquetaFlujo3D(texto, colorHex, anchoM) {
 
 // ancho real (m) de la etiqueta según la longitud del texto
 function anchoEtiquetaFlujo3D(texto) {
-  return clamp(0.55 + texto.length * 0.070, 0.9, 3.4);
+  return clamp(0.42 + texto.length * 0.054, 0.8, 2.6);
+}
+
+/* ---------- disco suave para las partículas de aire ---------- */
+function crearTexturaPuntoFlujo3D() {
+  if (flujo3d._puntoTex) return flujo3d._puntoTex;
+  const c = document.createElement("canvas");
+  c.width = 64; c.height = 64;
+  const g = c.getContext("2d");
+  g.beginPath(); g.arc(32, 32, 25, 0, Math.PI * 2);
+  g.fillStyle = "#ffffff"; g.fill();
+  g.lineWidth = 5; g.strokeStyle = "rgba(255,255,255,0.55)"; g.stroke();
+  const tex = new THREE.CanvasTexture(c);
+  tex.minFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  flujo3d._puntoTex = tex;
+  return tex;
 }
 
 /* ---------- reconstrucción de la escena a escala real ---------- */
@@ -370,6 +387,7 @@ function reconstruirEscenaFlujo3D(firma) {
     liberarGrupo(flujo3d.raiz);
     flujo3d.raiz = null;
   }
+  flujo3d._puntoTex = null;
   // la textura del mapa térmico se recrea (su canvas puede seguir vivo)
   flujo3d.heatTex = null;
   flujo3d.heatCanvas = null;
@@ -408,7 +426,7 @@ function reconstruirEscenaFlujo3D(firma) {
 
   const piso = new THREE.Mesh(
     new THREE.ShapeGeometry(shape),
-    new THREE.MeshStandardMaterial({ color: 0x0f1c33, roughness: 0.92, metalness: 0.04, side: THREE.DoubleSide })
+    new THREE.MeshStandardMaterial({ color: 0xe8eef6, roughness: 0.95, metalness: 0.02, side: THREE.DoubleSide })
   );
   piso.rotation.x = -Math.PI / 2;
   piso.position.y = 0;
@@ -436,7 +454,7 @@ function reconstruirEscenaFlujo3D(firma) {
   const techo = new THREE.Mesh(
     new THREE.ShapeGeometry(shape),
     new THREE.MeshBasicMaterial({
-      color: 0x38bdf8, transparent: true, opacity: 0.035, side: THREE.DoubleSide,
+      color: 0x60a5fa, transparent: true, opacity: 0.045, side: THREE.DoubleSide,
       depthWrite: false,
     })
   );
@@ -445,7 +463,7 @@ function reconstruirEscenaFlujo3D(firma) {
   raiz.add(techo);
 
   const matPared = new THREE.MeshBasicMaterial({
-    color: 0x60a5fa, transparent: true, opacity: 0.045, side: THREE.DoubleSide, depthWrite: false,
+    color: 0x3b82f6, transparent: true, opacity: 0.055, side: THREE.DoubleSide, depthWrite: false,
   });
   const aristas = [];
   for (let i = 0; i < n; i++) {
@@ -468,7 +486,7 @@ function reconstruirEscenaFlujo3D(firma) {
   }
   const mallaAristas = new THREE.LineSegments(
     new THREE.BufferGeometry().setFromPoints(aristas),
-    new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.62 })
+    new THREE.LineBasicMaterial({ color: 0x1f6fd1, transparent: true, opacity: 0.62 })
   );
   raiz.add(mallaAristas);
 
@@ -490,11 +508,11 @@ function reconstruirEscenaFlujo3D(firma) {
   const grupoPallets = new THREE.Group();
   const hCarga = Math.max(0.02, Math.min(carga.h || 0, H));
   if (flujo.pallets.length && hCarga > 0.01) {
-    const matMadera = new THREE.MeshStandardMaterial({ color: 0x6b4a2b, roughness: 0.86, metalness: 0.02 });
+    const matMadera = new THREE.MeshStandardMaterial({ color: 0x8b5e34, roughness: 0.88, metalness: 0.02 });
     const matCarga = new THREE.MeshStandardMaterial({
-      color: 0xb98552, roughness: 0.72, metalness: 0.03, transparent: true, opacity: 0.88,
+      color: 0xd9b382, roughness: 0.76, metalness: 0.02, transparent: true, opacity: 0.92,
     });
-    const matBorde = new THREE.LineBasicMaterial({ color: 0xf5c98a, transparent: true, opacity: 0.38 });
+    const matBorde = new THREE.LineBasicMaterial({ color: 0x7a5230, transparent: true, opacity: 0.38 });
     const altoPallet = Math.min(0.14, hCarga * 0.16);
     const altoCarga = Math.max(0.02, hCarga - altoPallet);
     const geoBase = new THREE.BoxGeometry(1, 1, 1);
@@ -539,7 +557,7 @@ function reconstruirEscenaFlujo3D(firma) {
     ];
     const marco = new THREE.LineSegments(
       new THREE.BufferGeometry().setFromPoints(marcoPts),
-      new THREE.LineBasicMaterial({ color: 0xfb923c, transparent: true, opacity: 0.9 })
+      new THREE.LineBasicMaterial({ color: 0xc2410c, transparent: true, opacity: 0.9 })
     );
     raiz.add(marco);
 
@@ -547,7 +565,7 @@ function reconstruirEscenaFlujo3D(firma) {
       // puerta cerrada: hoja metálica
       const hoja = new THREE.Mesh(
         new THREE.BoxGeometry(w, pH, 0.07),
-        new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.55, roughness: 0.42 })
+        new THREE.MeshStandardMaterial({ color: 0x8ea2b8, metalness: 0.5, roughness: 0.42 })
       );
       hoja.position.set(mx, pH / 2, mz);
       hoja.rotation.y = theta;
@@ -559,8 +577,8 @@ function reconstruirEscenaFlujo3D(firma) {
     const halo = new THREE.Mesh(
       new THREE.PlaneGeometry(w, pH * 0.92),
       new THREE.MeshBasicMaterial({
-        color: 0xff8a3d, transparent: true, opacity: cortina === "ninguna" ? 0.17 : 0.07,
-        depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+        color: 0xf97316, transparent: true, opacity: cortina === "ninguna" ? 0.13 : 0.06,
+        depthWrite: false, side: THREE.DoubleSide,
       })
     );
     halo.position.set(mx + nx * 0.03, pH * 0.46, mz + ny * 0.03);
@@ -571,8 +589,8 @@ function reconstruirEscenaFlujo3D(firma) {
     const mancha = new THREE.Mesh(
       new THREE.CircleGeometry(pu.ancho * (cortina === "ninguna" ? 0.85 : 0.55), 24),
       new THREE.MeshBasicMaterial({
-        color: 0xff8a3d, transparent: true, opacity: cortina === "ninguna" ? 0.20 : 0.08,
-        depthWrite: false, blending: THREE.AdditiveBlending,
+        color: 0xf97316, transparent: true, opacity: cortina === "ninguna" ? 0.20 : 0.08,
+        depthWrite: false,
       })
     );
     mancha.rotation.x = -Math.PI / 2;
@@ -592,8 +610,8 @@ function reconstruirEscenaFlujo3D(firma) {
       const lamina = new THREE.Mesh(
         new THREE.PlaneGeometry(w * 0.94, pH * 0.90),
         new THREE.MeshBasicMaterial({
-          color: 0x7dd3fc, transparent: true, opacity: 0.24, depthWrite: false,
-          side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+          color: 0x0284c7, transparent: true, opacity: 0.24, depthWrite: false,
+          side: THREE.DoubleSide,
         })
       );
       lamina.position.set(mx + nx * 0.12, pH * 0.48, mz + ny * 0.12);
@@ -612,7 +630,7 @@ function reconstruirEscenaFlujo3D(firma) {
       const nTiras = clamp(Math.round(pu.ancho / 0.16), 5, 9);
       const anchoTira = (w * 0.98) / nTiras;
       const matTira = new THREE.MeshBasicMaterial({
-        color: 0x93c5fd, transparent: true, opacity: 0.27, depthWrite: false,
+        color: 0x3b82f6, transparent: true, opacity: 0.26, depthWrite: false,
         side: THREE.DoubleSide,
       });
       const altoTira = pH * 0.88;
@@ -634,13 +652,21 @@ function reconstruirEscenaFlujo3D(firma) {
     geo.equipos.forEach((u) => {
       const eq = u.eq;
       const txt = `${eq.ref || eq.corto || eq.serie} · ${fmt(eq.L, 2)}×${fmt(eq.A, 2)}×${fmt(eq.P, 2)} m`;
-      const sp = crearSpriteEtiquetaFlujo3D(txt, "#7dd3fc", anchoEtiquetaFlujo3D(txt));
-      sp.position.set(u.x - cx, u.bottomY + eq.A + 0.20, u.z - cy);
+      const sp = crearSpriteEtiquetaFlujo3D(txt, "#0369a1", anchoEtiquetaFlujo3D(txt));
+      // etiquetas separadas del centro: se abren hacia fuera y se escalonan en altura
+      const ladoEt = u.x >= cx ? 1 : -1;
+      sp.position.set(
+        u.x - cx + ladoEt * 0.55,
+        u.bottomY + eq.A + 0.20 + ((u.indice || 0) % 2) * 0.40,
+        u.z - cy
+      );
       grupoEtiquetas.add(sp);
     });
     const txtRecinto = `Recinto ${fmt(geo.g.largo, 2)} × ${fmt(geo.g.ancho, 2)} × ${fmt(H, 2)} m`;
-    const spR = crearSpriteEtiquetaFlujo3D(txtRecinto, "#fbbf24", anchoEtiquetaFlujo3D(txtRecinto) * 1.05);
-    spR.position.set(0, H + 0.26, 0);
+    const spR = crearSpriteEtiquetaFlujo3D(txtRecinto, "#b45309", anchoEtiquetaFlujo3D(txtRecinto) * 1.05);
+    // el rótulo del recinto va sobre la esquina superior para no tapar los equipos
+    const bR = geo.g.bbox;
+    spR.position.set((bR.minX + bR.maxX) / 2 - cx + (bR.maxX - bR.minX) / 2 - 1.0, H + 0.24, (bR.minY + bR.maxY) / 2 - cy - (bR.maxY - bR.minY) / 2 + 0.25);
     grupoEtiquetas.add(spR);
     raiz.add(grupoEtiquetas);
     flujo3d.etiquetas = grupoEtiquetas;
@@ -652,8 +678,8 @@ function reconstruirEscenaFlujo3D(firma) {
     ? flujo.jets
     : flujo.frentes.map((f) => ({ ox: f.ox, oy: f.oy, fx: f.fx, fy: f.fy, L: (f.alcance || 1.2) * 0.9, ancho: f.ancho }));
   const matChorro = new THREE.MeshBasicMaterial({
-    color: 0x2f8fff, transparent: true, opacity: 0.12, depthWrite: false,
-    side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    color: 0x2563eb, transparent: true, opacity: 0.19, depthWrite: false,
+    side: THREE.DoubleSide,
   });
   fuenteChorros.forEach((j, fi) => {
     const f = flujo.frentes[fi];
@@ -693,8 +719,7 @@ function reconstruirEscenaFlujo3D(firma) {
       geoL.setAttribute("position", new THREE.Float32BufferAttribute(lpos, 3));
       geoL.setAttribute("color", new THREE.Float32BufferAttribute(lcol, 3));
       const matL = new THREE.LineBasicMaterial({
-        vertexColors: true, transparent: true, opacity: 0.58, depthWrite: false,
-        blending: THREE.AdditiveBlending,
+        vertexColors: true, transparent: true, opacity: 0.80, depthWrite: false,
       });
       const mallaL = new THREE.LineSegments(geoL, matL);
       mallaL.frustumCulled = false;
@@ -756,8 +781,8 @@ function reconstruirEscenaFlujo3D(firma) {
   {
     const grupoAnillos = new THREE.Group();
     const matAnillo = new THREE.MeshBasicMaterial({
-      color: 0xff9a4d, transparent: true, opacity: 0.42, depthWrite: false,
-      blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      color: 0xf97316, transparent: true, opacity: 0.62, depthWrite: false,
+      side: THREE.DoubleSide,
     });
     const lista = [];
     (flujo.succiones || []).forEach((s) => {
@@ -786,8 +811,9 @@ function reconstruirEscenaFlujo3D(firma) {
       geoP.setAttribute("position", new THREE.BufferAttribute(posP, 3));
       geoP.setAttribute("color", new THREE.BufferAttribute(colP, 3));
       const matP = new THREE.PointsMaterial({
-        size: 0.085, vertexColors: true, transparent: true, opacity: 0.95,
-        depthWrite: false, sizeAttenuation: true, blending: THREE.AdditiveBlending,
+        size: 0.105, map: crearTexturaPuntoFlujo3D(), alphaTest: 0.22,
+        vertexColors: true, transparent: true, opacity: 0.98,
+        depthWrite: false, sizeAttenuation: true,
       });
       const points = new THREE.Points(geoP, matP);
       points.frustumCulled = false;
@@ -800,8 +826,7 @@ function reconstruirEscenaFlujo3D(firma) {
       geoT.setAttribute("position", new THREE.BufferAttribute(posT, 3));
       geoT.setAttribute("color", new THREE.BufferAttribute(colT, 3));
       const matT = new THREE.LineBasicMaterial({
-        vertexColors: true, transparent: true, opacity: 0.42, depthWrite: false,
-        blending: THREE.AdditiveBlending,
+        vertexColors: true, transparent: true, opacity: 0.34, depthWrite: false,
       });
       const lines = new THREE.LineSegments(geoT, matT);
       lines.frustumCulled = false;

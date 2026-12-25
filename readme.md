@@ -7,6 +7,13 @@ App web interactiva para cuartos fríos con dos secciones:
 
 Sitio publicado: https://manuelaa1990.github.io/CuartosRefrigerados/
 
+## 🎨 Interfaz
+
+- **Tema claro científico inspirado en AeroJAX**: fondo gris azulado claro, paneles `#f8f9fa` y blancos, texto `#2c3e50`, bordes `#dee2e6`, acento azul `#007bff`, botones primarios azules, campos blancos con foco azul y valores en tipografía monoespaciada.
+- **Grupos plegables** tipo `QGroupBox` (cabecera con tirador `▸ / ▾` y marco oscuro) en los paneles de flujo y de cálculo; todos abiertos por defecto para ver los controles de un vistazo.
+- **HUD y diagnóstico como tarjetas**: métricas del simulador en tarjetas blancas con borde azul, etiquetas de dimensiones/equipo/carga en insignias suaves, avisos con borde izquierdo de color (verde/ámbar/rojo) y escala térmica con marcas reales de impulsión, interior y exterior.
+- **Lienzos claros**: la escena 3D (Three.js), el visor de cálculo y el respaldo 2D usan fondo claro, muros y aristas azul/grafito, etiquetas como tarjetas blancas con borde de color y mapa térmico con paleta viva oscurecida para leerse bien sobre blanco.
+
 ## ✨ Características
 
 ### 🌬️ Sección principal: simulación de flujo de aire
@@ -24,7 +31,7 @@ Sitio publicado: https://manuelaa1990.github.io/CuartosRefrigerados/
   - *Cortina de PVC*: las láminas frenan el penacho (queda ~32 % de infiltración) sin consumo de motor.
 - **Métricas en vivo** (temperatura media, uniformidad, cortocircuito y zonas muertas), diagnóstico con propuestas de mejora, alertas y panel de ajuste al cuarto.
 - **Capas**: mapa térmico, partículas, líneas de corriente, flechas, etiquetas/cotas y pallets.
-- Al cambiar cualquier dato del recinto o de los equipos la simulación se reajusta sola (o con el botón **🔄 Ajustar a la planta actual**).
+- Al cambiar cualquier dato del recinto o de los equipos la simulación se reajusta sola (o con el botón **Ajustar a la planta actual**).
 
 ### 🧮 Submenú: cálculo de carga térmica
 
@@ -43,8 +50,8 @@ Sitio publicado: https://manuelaa1990.github.io/CuartosRefrigerados/
   - **Selector de modelo**: *Auto* elige el modelo más pequeño del catálogo activo que cubre caudal y carga; también se puede forzar cualquier referencia de la tabla.
   - **Separación a la pared** en escalas de **10 cm** (10–50 cm) y **separación lateral / entre equipos** en escalas de **20 cm** (20–120 cm). La fila de evaporadores se **adosa a una pared larga** a la separación pedida (medida desde el respaldo del equipo, no se centra en el ancho), con los equipos orientados hacia el interior y las medidas reales de catálogo; entre equipos y a los testeros se respeta la separación lateral. En plantas irregulares (trapecio, L) se elige la ubicación que cumple la separación a pared con el menor alejamiento y se prefiere la pared más alejada de las puertas; si no cabe, se coloca centrada y se muestra la separación efectiva con aviso. Los equipos de pared (DL) se apoyan en la pared más larga que los admita.
 - **Cálculo instantáneo** al cambiar cualquier parámetro: resultados en **W, kW, BTU/h, TR y kcal/h**, espesor recomendado, caudal, modelo de evaporador, ubicación y avisos.
-- **Visor 3D sincronizado**: cuarto, puertas (0,90 m en contáiner/reefer), evaporadores asiáticos con **ventilador axial realista** (rotor de 5 aspas inclinadas, buje, estator, aro difusor y rejilla) girando según la velocidad; el equipo reefer se dibuja como caja con rejilla y ventilador. Rotación con el mouse, zoom con la rueda, auto-rotación con **R** y botón **🎯 Centrar vista**.
-- El botón **🌬️ Ir al simulador de flujo** lleva a la sección principal con el escenario actual.
+- **Visor 3D sincronizado**: cuarto, puertas (0,90 m en contáiner/reefer), evaporadores asiáticos con **ventilador axial realista** (rotor de 5 aspas inclinadas, buje, estator, aro difusor y rejilla) girando según la velocidad; el equipo reefer se dibuja como caja con rejilla y ventilador. Rotación con el mouse, zoom con la rueda, auto-rotación con **R** y botón **Centrar vista**.
+- El botón **Ir al simulador de flujo** lleva a la sección principal con el escenario actual.
 
 ## 🚀 Uso
 
@@ -114,7 +121,7 @@ Simulación **3D** representada con Three.js a escala real del cuarto (metros) y
   - *Escala térmica*: `t = (T − Tsup) / (Text − Tsup)` se reparte en azul noche (0, lo más frío) → azul → azul claro (0,62) → naranja (0,84) → naranja intenso (1, exterior).
   - *Impulsión*: penacho azul oscuro en la boca del evaporador que se aclara hacia el final del alcance, con pulsos animados y flechas; si la carga tapa el techo, el penacho se corta en el primer bloque.
   - *Succión*: halo cálido y filetes naranjas que convergen hacia la boca de retorno.
-  - *Representación 3D*: el mapa térmico se proyecta sobre el suelo; los chorros fríos son conos azules aditivos desde la boca de descarga; las partículas y sus estelas, las líneas de corriente y las flechas del campo vectorial se elevan a la altura del flujo (boca del evaporador, paso sobre la carga, retorno) y se colorean con la paleta térmica viva; los anillos naranjas pulsan en los puntos de succión.
+  - *Representación 3D*: el mapa térmico se proyecta sobre el suelo; los chorros fríos son conos azules translúcidos (mezcla normal, sin aditivo) desde la boca de descarga; las partículas y sus estelas, las líneas de corriente y las flechas del campo vectorial se elevan a la altura del flujo (boca del evaporador, paso sobre la carga, retorno) y se colorean con la paleta térmica viva; los anillos naranjas rodean la succión y las etiquetas son tarjetas blancas con el modelo y las medidas reales.
   - *Representación 2D (respaldo / vistas de planta y lateral)*: el mapa térmico se dibuja sobre la grilla con partículas, líneas de corriente y flechas coloreadas por temperatura; en el lateral el mapa térmico se proyecta en el corte vertical, la puerta muestra la cortina de aire (banda verde), la de PVC (láminas violetas) o el penacho naranja sin cortina.
 
 **Resultados esperados de referencia** (cuarto aislado rectangular 7,10 × 3,30 m, H 2,10 m, 2 × DD-1.4/7 del catálogo PDF en gama HBP adosados a pared a 30 cm y 60 cm entre equipos, Tint 2 °C / Text 30 °C, puerta abierta):
@@ -134,7 +141,7 @@ Simulación **3D** representada con Three.js a escala real del cuarto (metros) y
 
 ```
 index.html          Estructura de la interfaz (pestaña de flujo principal y cálculo térmico como submenú)
-styles.css          Tema y maquetación (3 columnas, responsive)
+styles.css          Tema claro tipo AeroJAX y maquetación (grupos plegables, tarjetas, 3 columnas, responsive)
 js/nucleo.js        Constantes, estado, recintos estándar, formas en cm, geometría y solver de distancias
 js/difusores.js     Catálogo Lanxicool PDF (DD / DJ), series genéricas por HP, separaciones 10/20 cm, colocación y modelos 3D con ventilador axial
 js/escena3d.js      Visor Three.js del cálculo (cuarto, puertas, difusores/rotores, reefer, etiquetas)

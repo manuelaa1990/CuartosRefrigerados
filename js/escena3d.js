@@ -35,15 +35,19 @@ function init3D() {
   controls.autoRotate = autoRotate;
   controls.autoRotateSpeed = 1.0;
 
-  scene.add(new THREE.AmbientLight(0xffffff, 0.75));
-  const dir = new THREE.DirectionalLight(0xffffff, 0.85);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.78));
+  const dir = new THREE.DirectionalLight(0xffffff, 0.82);
   dir.position.set(12, 18, 10);
   scene.add(dir);
-  const rim = new THREE.DirectionalLight(0x38bdf8, 0.45);
+  const rim = new THREE.DirectionalLight(0x93c5fd, 0.36);
   rim.position.set(-10, 6, -10);
   scene.add(rim);
+  const relleno = new THREE.HemisphereLight(0xffffff, 0xd5e2f0, 0.45);
+  scene.add(relleno);
 
-  const grid = new THREE.GridHelper(60, 60, 0x334155, 0x1e293b);
+  const grid = new THREE.GridHelper(60, 60, 0x9db6d0, 0xd7e2ee);
+  grid.material.transparent = true;
+  grid.material.opacity = 0.75;
   grid.position.y = -0.01;
   scene.add(grid);
 
@@ -134,7 +138,7 @@ function construirCuarto(g, H) {
 
   const piso = new THREE.Mesh(
     new THREE.ShapeGeometry(shape),
-    new THREE.MeshBasicMaterial({ color: 0x1e293b, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+    new THREE.MeshBasicMaterial({ color: 0xe8eef6, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
   );
   piso.rotation.x = -Math.PI / 2;
   piso.position.y = 0.01;
@@ -142,7 +146,7 @@ function construirCuarto(g, H) {
 
   const techo = new THREE.Mesh(
     new THREE.ShapeGeometry(shape),
-    new THREE.MeshBasicMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.10, side: THREE.DoubleSide, depthWrite: false })
+    new THREE.MeshBasicMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.06, side: THREE.DoubleSide, depthWrite: false })
   );
   techo.rotation.x = -Math.PI / 2;
   techo.position.y = H;
@@ -186,7 +190,7 @@ function agregarAristas(pts, H) {
     points.push(new THREE.Vector3(a.x, 0.02, a.y), new THREE.Vector3(a.x, H, a.y));
   }
   const geo = new THREE.BufferGeometry().setFromPoints(points);
-  cuartoGroup.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0x38bdf8 })));
+  cuartoGroup.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0x1f6fd1 })));
 }
 
 /* ---------- puertas ---------- */
@@ -224,9 +228,9 @@ function agregarEquipoReefer(pts, H) {
   const ancho = clamp((maxY - minY) * 0.62, 0.9, 1.8);
   const alto = clamp(H * 0.56, 0.9, 1.6);
   const G = new THREE.Group();
-  const chapa = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.5, roughness: 0.45 });
-  const tapa = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.35, roughness: 0.55 });
-  const rejilla = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.7, roughness: 0.35 });
+  const chapa = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.5, roughness: 0.4 });
+  const tapa = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.4, roughness: 0.45 });
+  const rejilla = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.65, roughness: 0.32 });
   const cuerpo = new THREE.Mesh(new THREE.BoxGeometry(0.34, alto, ancho), chapa);
   cuerpo.position.set(maxX + 0.19, 0.42 + alto / 2, 0);
   G.add(cuerpo);
@@ -268,19 +272,29 @@ function agregarDifusores(pts, H) {
 }
 
 /* ---------- etiquetas ---------- */
-function hacerSpriteTexto(texto, color = "#38bdf8") {
+function hacerSpriteTexto(texto, color = "#0369a1") {
   const canvas = document.createElement("canvas");
   canvas.width = 256; canvas.height = 64;
   const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "rgba(11,17,32,0.85)";
-  ctx.fillRect(0, 0, 256, 64);
-  ctx.font = "bold 32px system-ui, sans-serif";
+  // tarjeta blanca con borde de color para el lienzo claro
+  ctx.fillStyle = "rgba(255,255,255,0.94)";
+  const r = 12;
+  ctx.beginPath();
+  ctx.moveTo(r + 2, 4); ctx.lineTo(256 - r - 2, 4); ctx.quadraticCurveTo(252, 4, 252, 4 + r);
+  ctx.lineTo(252, 60 - r); ctx.quadraticCurveTo(252, 60, 256 - r - 2, 60);
+  ctx.lineTo(r + 2, 60); ctx.quadraticCurveTo(4, 60, 4, 60 - r);
+  ctx.lineTo(4, 4 + r); ctx.quadraticCurveTo(4, 4, r + 2, 4);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.stroke();
+  ctx.font = "bold 30px 'Segoe UI', system-ui, sans-serif";
   ctx.fillStyle = color;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(texto, 128, 32);
+  ctx.fillText(texto, 128, 33, 226);
 
   const tex = new THREE.CanvasTexture(canvas);
+  tex.minFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
   tex.needsUpdate = true;
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
   sprite.scale.set(1.6, 0.4, 1);
@@ -296,15 +310,15 @@ function agregarEtiquetas(pts, H, g) {
     const L = Math.hypot(nx, ny) || 1;
     nx /= L; ny /= L;
     if (mx * nx + my * ny < 0) { nx = -nx; ny = -ny; }
-    const s = hacerSpriteTexto(`${fmt(g.lados[i], 2)} m`, "#38bdf8");
+    const s = hacerSpriteTexto(`${fmt(g.lados[i], 2)} m`, "#0369a1");
     s.position.set(mx + nx * 0.55, 0.35, my + ny * 0.55);
     cuartoGroup.add(s);
   }
 
-  const sH = hacerSpriteTexto(`H = ${fmt(H, 2)} m`, "#f59e0b");
+  const sH = hacerSpriteTexto(`H = ${fmt(H, 2)} m`, "#b45309");
   let maxX = -Infinity, minY = Infinity;
   pts.forEach((p) => { maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); });
-  sH.position.set(maxX + 0.9, H / 2, minY - 0.4);
+  sH.position.set(maxX + 0.42, H / 2, minY - 0.3);
   cuartoGroup.add(sH);
 }
 
@@ -325,6 +339,6 @@ function crearParticulas(pts, H) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
   return new THREE.Points(geo, new THREE.PointsMaterial({
-    color: 0x93c5fd, size: 0.06, transparent: true, opacity: 0.55, depthWrite: false,
+    color: 0x2563eb, size: 0.075, transparent: true, opacity: 0.62, depthWrite: false,
   }));
 }
